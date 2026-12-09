@@ -1,0 +1,30 @@
+Package: protonibea
+Title: Annotate and Age Fish Otoliths
+Version: 0.1.0
+Authors@R:
+    person("Alastair", "Harry", email = "alastair.harry@gmail.com", role = c("aut", "cre"))
+Description: A 'shiny' application for annotating images of fish otoliths
+    and recording age estimates. Readers mark the core, the otolith edge and
+    each annulus on an image; the app measures annulus radii along the
+    reading transect, calibrates measurements with a scale bar, stores one
+    reading per image and reader, and reports between-reader precision
+    (average percent error and coefficient of variation).
+License: MIT + file LICENSE
+Encoding: UTF-8
+Roxygen: list(markdown = TRUE)
+RoxygenNote: 7.3.3
+Depends:
+    R (>= 4.1.0)
+Imports:
+    bslib (>= 0.5.0),
+    DT,
+    htmltools,
+    jsonlite,
+    shiny (>= 1.7.0),
+    stats,
+    tools,
+    utils
+Suggests:
+    magick,
+    testthat (>= 3.0.0)
+Config/testthat/edition: 3
