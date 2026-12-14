@@ -83,20 +83,39 @@ The app opens on the **Project** tab. **Open project…** and **New project…**
 show a folder browser inside the app (project folders are marked), or you can
 type a path under *Or type a folder path*. Then choose
 your name as reader, and see an overview: counts of fish, images and
-readings, progress by reader, data checks (such as images not yet linked to a
-fish) and the fish metadata. **Start annotating** takes you to the Annotate
-tab.
+readings, progress by reader and data checks (such as images not yet linked
+to a fish). **Start annotating** takes you to the Annotate tab.
 
 With no project open, **Try the example project** opens a temporary copy of
 the example.
+
+## Linking images to fish (the Link tab)
+
+Every image must be linked to a fish in `metadata.csv` before it can be
+annotated; only linked images appear on the Annotate tab. On the **Link** tab:
+
+- The image list shows images **Not linked**, **Problems** (linked to a fish
+  that is not in the metadata, or a linked image that has gone missing), or
+  **All**. Choose an image to preview it.
+- Pick the fish (search by ID, species, length or date), the otolith and the
+  preparation, then **Link image**. For an image that isn't linked yet, the
+  form starts from what the file name suggests. After linking, the next
+  unlinked image is selected.
+- **Suggest links from file names…** finds fish IDs (and `left`/`right`,
+  `whole`/`section`) in file names such as `F001_L_section.jpg` and lists
+  suggested links; untick any that are wrong and press **Link**.
+- Click a fish in the fish table to list its images.
+
+Relinking an image that already has readings updates those readings too.
+Images with readings can't be unlinked; relink them instead. Fish metadata
+is never edited in the app: change `metadata.csv` and press **Reload**.
 
 ## Reading an otolith
 
 1. On the Project tab, choose your name in **Reader** (or **Add reader**), then
    **Start annotating**.
-2. Choose an image. If it is not yet linked to a fish, pick the fish from the
-   metadata list, the otolith (left/right) and the preparation, then
-   **Link image**.
+2. Choose an image. To change which fish it belongs to, click **change** next
+   to the fish details (this opens the Link tab).
 3. **Scale bar** (`s`): click both ends of the scale bar and enter its length
    in mm.
 4. **Core** (`c`): click the core.

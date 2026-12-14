@@ -3,6 +3,7 @@
 \name{read_links}
 \alias{read_links}
 \alias{link_image}
+\alias{unlink_image}
 \title{Link images to fish}
 \usage{
 read_links(project)
@@ -15,6 +16,8 @@ link_image(
   preparation = "whole",
   linked_by = NA_character_
 )
+
+unlink_image(project, image)
 }
 \arguments{
 \item{project}{A project from \code{\link[=open_project]{open_project()}}.}

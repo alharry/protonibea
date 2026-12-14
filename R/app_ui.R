@@ -37,6 +37,7 @@ app_ui <- function(config) {
     fillable = FALSE,
     bslib::nav_panel("Project", value = "project", icon = shiny::icon("house"),
                      mod_project_ui("project", config)),
+    bslib::nav_panel("Link", value = "link", icon = shiny::icon("link"), mod_link_ui("link")),
     bslib::nav_panel(
       "Annotate", value = "annotate", icon = shiny::icon("pen"),
       bslib::layout_sidebar(sidebar = sidebar, border = FALSE, fillable = FALSE,

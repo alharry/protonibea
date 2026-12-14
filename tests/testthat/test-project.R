@@ -75,3 +75,51 @@ test_that("project_overview works on a new, empty project", {
   expect_equal(nrow(ov$readers), 0)
   expect_equal(nrow(ov$fish), 0)
 })
+
+test_that("link_images links in bulk and relinking updates readings", {
+  p <- open_project(example_project(tempfile()))
+  r <- new_reading("F001_whole.jpg", "R1", fish_id = "F001", otolith = "left",
+                   preparation = "whole")
+  r$comments <- "x"
+  save_reading(r, p$readings)
+
+  link_images(p, data.frame(image = c("F002_section.jpg", "F003_whole.tif"),
+                            fish_id = c("F002", "F003"), preparation = c("section", NA)))
+  l <- read_links(p)
+  expect_equal(l$fish_id[l$image == "F003_whole.tif"], "F003")
+  expect_equal(l$preparation[l$image == "F003_whole.tif"], "whole")
+  expect_error(link_images(p, data.frame(image = "a.jpg", fish_id = "nope")), "not in metadata")
+
+  link_image(p, "F001_whole.jpg", "F004", "right", "whole")
+  rr <- load_readings(p$readings)[[1]]
+  expect_equal(rr$fish_id, "F004")
+  expect_equal(rr$otolith, "right")
+  expect_equal(rr$comments, "x")
+
+  expect_error(unlink_image(p, "F001_whole.jpg"), "has 1 reading")
+  unlink_image(p, "F002_section.jpg")
+  expect_false("F002_section.jpg" %in% read_links(p)$image)
+})
+
+test_that("image_status flags unlinked, unknown fish and missing images", {
+  p <- open_project(example_project(tempfile()))
+  l <- read_links(p)
+  l <- rbind(l, data.frame(image = "gone.jpg", fish_id = "F001", otolith = "left",
+                           preparation = "whole", linked_by = NA, linked_at = NA))
+  l$fish_id[l$image == "F001_section.jpg"] <- "F999"
+  write_links(p, l)
+  st <- image_status(p)
+  s <- stats::setNames(st$status, st$image)
+  expect_equal(unname(s[c("F001_whole.jpg", "F001_section.jpg", "F002_section.jpg", "gone.jpg")]),
+               c("linked", "unknown fish", "not linked", "missing image"))
+  expect_equal(st$image[1:2], c("F002_section.jpg", "F003_whole.tif")) # unlinked first
+})
+
+test_that("suggest_links matches whole fish IDs and keywords", {
+  s <- suggest_links(c("F001_section.jpg", "F1_L_whole.tif", "F10-right.png", "x.jpg", "F1_F10.jpg"),
+                     c("F001", "F1", "F10"))
+  expect_equal(s$fish_id, c("F001", "F1", "F10", NA, "F10"))
+  expect_equal(s$otolith, c("unknown", "left", "right", "unknown", "unknown"))
+  expect_equal(s$preparation, c("section", "whole", "whole", "whole", "whole"))
+  expect_match(s$note[4], "No fish")
+})

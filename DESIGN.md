@@ -49,9 +49,31 @@ columns: `species`, `length_mm`, `length_type` (e.g. FL, TL), `sex`,
 `capture_date`, `location`. Any other columns are kept and carried into
 exports.
 
-**A fish must exist in the metadata before its otoliths can be aged.** When a
-reader opens an image that is not yet linked, they must pick the fish from
-the metadata list (searchable) before annotating.
+**A fish must exist in the metadata before its otoliths can be aged.** The
+app treats `metadata.csv` as read-only: it is maintained outside the app
+(for example exported from the master database) and re-read with Reload.
+
+### Linking images to fish (the Link tab)
+
+Every image must be linked to a fish in `metadata.csv` before it can be
+annotated. **Only linked images appear on the Annotate tab**; linking is a
+separate step done on the **Link** tab, which has:
+
+- an image list with each image's status (linked, not linked, or a problem
+  such as a link to a fish missing from the metadata), filterable and
+  searchable;
+- a preview of the selected image;
+- a link form: searchable fish lookup showing that fish's metadata, otolith
+  (left / right / unknown) and preparation (whole / section / other);
+- **suggestions from file names**: fish IDs, `left`/`right`/`L`/`R` and
+  `whole`/`section` found in file names are offered as suggested links in a
+  review table; nothing is linked until the user accepts them;
+- the fish metadata table with image and reading counts per fish.
+
+Relinking an image that already has readings updates the `fish_id`,
+`otolith` and `preparation` stored in those reading files, so exports stay
+consistent. Unlinking is not allowed while an image has readings (relink it
+instead).
 
 ### Data hierarchy
 
@@ -150,6 +172,7 @@ R/
 ├── images.R         image discovery and conversion for display
 ├── settings.R       per-computer settings (last project, reader)
 ├── mod_project.R    Shiny module: Project tab (landing page: project, reader, overview)
+├── mod_link.R       Shiny module: Link tab (link images to fish)
 ├── mod_images.R     Shiny module: image list, navigation (Annotate sidebar)
 ├── mod_annotate.R   Shiny module: viewer, tools, reading form, profile
 ├── mod_data.R       Shiny module: readings table and export

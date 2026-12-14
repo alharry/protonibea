@@ -15,18 +15,28 @@ mod_images_ui <- function(id) {
     ),
     shiny::checkboxInput(ns("todo_only"), "Skip images I have read", FALSE),
     htmltools::div(class = "pn-status", shiny::textOutput(ns("progress"))),
-    htmltools::div(class = "pn-status small mt-1",
-                   "\u2713 read by you \u00b7 \u25cb linked, not read \u00b7 ! not linked to a fish")
+    htmltools::div(class = "pn-status small mt-1", "\u2713 read by you \u00b7 \u25cb not read yet"),
+    shiny::uiOutput(ns("unlinked"))
   )
 }
 
 mod_images_server <- function(id, ctx) {
   shiny::moduleServer(id, function(input, output, session) {
 
-    images <- shiny::reactive({
+    all_images <- shiny::reactive({
       ctx$images_rev
       p <- ctx$project
       if (is.null(p)) character() else project_images(p)
+    })
+
+    # Only images linked to a fish in the metadata can be annotated.
+    images <- shiny::reactive({
+      imgs <- all_images()
+      lk <- ctx$links
+      md <- ctx$metadata
+      if (is.null(lk) || is.null(md)) return(character())
+      ok <- lk$image[lk$fish_id %in% md$fish_id]
+      imgs[imgs %in% ok]
     })
 
     read_by_me <- shiny::reactive({
@@ -43,9 +53,7 @@ mod_images_server <- function(id, ctx) {
 
     status <- shiny::reactive({
       imgs <- images()
-      linked <- imgs %in% ctx$links$image
-      done <- imgs %in% read_by_me()
-      ifelse(done, "\u2713", ifelse(linked, "\u25cb", "!"))
+      ifelse(imgs %in% read_by_me(), "\u2713", "\u25cb")
     })
 
     shiny::observe({
@@ -55,7 +63,7 @@ mod_images_server <- function(id, ctx) {
       sel <- if (!is.null(current) && current %in% imgs) current else if (length(imgs)) imgs[1] else NULL
       shiny::updateSelectizeInput(
         session, "image", choices = stats::setNames(imgs, paste(st, imgs)), selected = sel,
-        options = list(placeholder = if (length(imgs)) "Choose image" else "No images in images/")
+        options = list(placeholder = if (length(imgs)) "Choose image" else "No linked images yet")
       )
     })
 
@@ -87,9 +95,22 @@ mod_images_server <- function(id, ctx) {
       imgs <- images()
       if (!length(imgs)) return("")
       i <- match(input$image, imgs)
-      sprintf("Image %s of %d \u00b7 %d read by you \u00b7 %d not linked",
-              if (is.na(i)) "-" else i, length(imgs), length(read_by_me()),
-              sum(!imgs %in% ctx$links$image))
+      sprintf("Image %s of %d \u00b7 %d read by you",
+              if (is.na(i)) "-" else i, length(imgs), length(read_by_me()))
+    })
+
+    output$unlinked <- shiny::renderUI({
+      n <- length(setdiff(all_images(), images()))
+      if (!n || is.null(ctx$project)) return(NULL)
+      htmltools::div(
+        class = "alert alert-warning py-2 small mt-2 mb-0",
+        sprintf("%d image%s not linked to a fish %s hidden. ", n, if (n > 1) "s" else "",
+                if (n > 1) "are" else "is"),
+        shiny::actionLink(session$ns("to_link"), "Link them")
+      )
+    })
+    shiny::observeEvent(input$to_link, {
+      bslib::nav_select("main", "link", session = session$rootScope())
     })
 
     # Who is reading which project, with a link back to the Project tab.

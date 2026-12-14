@@ -178,21 +178,154 @@ read_links <- function(project) {
 #' @export
 link_image <- function(project, image, fish_id, otolith = "unknown",
                        preparation = "whole", linked_by = NA_character_) {
+  link_images(project, data.frame(image = image, fish_id = fish_id, otolith = otolith,
+                                  preparation = preparation, stringsAsFactors = FALSE),
+              linked_by = linked_by)
+}
+
+#' Link several images to fish at once
+#'
+#' Every fish must be in the metadata. Existing links for these images are
+#' replaced, and any readings of a relinked image are updated to the new fish,
+#' otolith and preparation.
+#'
+#' @param project A project from [open_project()].
+#' @param links A data frame with columns `image`, `fish_id`, and optionally
+#'   `otolith` and `preparation`.
+#' @param linked_by Who made the links.
+#' @return The updated links table, invisibly.
+#' @export
+link_images <- function(project, links, linked_by = NA_character_) {
+  links <- as.data.frame(links, stringsAsFactors = FALSE)
+  if (!nrow(links)) return(invisible(read_links(project)))
+  links$otolith <- links$otolith %||% "unknown"
+  links$preparation <- links$preparation %||% "whole"
+  links$otolith[is.na(links$otolith) | !nzchar(links$otolith)] <- "unknown"
+  links$preparation[is.na(links$preparation) | !nzchar(links$preparation)] <- "whole"
+
   md <- read_metadata(project)
-  if (!fish_id %in% md$fish_id) {
-    stop("Fish '", fish_id, "' is not in metadata.csv.", call. = FALSE)
+  bad <- setdiff(links$fish_id, md$fish_id)
+  if (length(bad)) {
+    stop("Fish not in metadata.csv: ", paste0("'", bad, "'", collapse = ", "), ".",
+         call. = FALSE)
   }
-  otolith <- match.arg(otolith, otolith_choices)
-  preparation <- match.arg(preparation, preparation_choices)
+  bad <- c(setdiff(links$otolith, otolith_choices), setdiff(links$preparation, preparation_choices))
+  if (length(bad)) stop("Unknown otolith or preparation: ", paste(bad, collapse = ", "), call. = FALSE)
+  if (anyDuplicated(links$image)) stop("Each image can be linked only once.", call. = FALSE)
+
+  new <- data.frame(
+    image = links$image, fish_id = links$fish_id, otolith = links$otolith,
+    preparation = links$preparation, linked_by = linked_by,
+    linked_at = format(Sys.time(), "%Y-%m-%dT%H:%M:%S%z"), stringsAsFactors = FALSE
+  )
   l <- read_links(project)
-  l <- l[l$image != image, , drop = FALSE]
-  l <- rbind(l, data.frame(
-    image = image, fish_id = fish_id, otolith = otolith, preparation = preparation,
-    linked_by = linked_by, linked_at = format(Sys.time(), "%Y-%m-%dT%H:%M:%S%z")
-  ))
-  l <- l[order(l$image), , drop = FALSE]
-  utils::write.csv(l, project$links, row.names = FALSE, na = "")
-  invisible(l)
+  l <- rbind(l[!l$image %in% new$image, , drop = FALSE], new)
+  write_links(project, l)
+  update_reading_links(project, new)
+  invisible(read_links(project))
+}
+
+#' @rdname read_links
+#' @export
+unlink_image <- function(project, image) {
+  n <- sum(vapply(load_readings(project$readings), function(r) identical(r$image, image),
+                  logical(1)))
+  if (n > 0) {
+    stop("'", image, "' has ", n, " reading(s), so it can't be unlinked. ",
+         "Link it to the correct fish instead.", call. = FALSE)
+  }
+  l <- read_links(project)
+  write_links(project, l[l$image != image, , drop = FALSE])
+  invisible(read_links(project))
+}
+
+write_links <- function(project, l) {
+  l <- l[order(l$image), links_columns, drop = FALSE]
+  tmp <- paste0(project$links, ".tmp")
+  utils::write.csv(l, tmp, row.names = FALSE, na = "")
+  file.rename(tmp, project$links)
+}
+
+# Keep readings in step with their image's link.
+update_reading_links <- function(project, links) {
+  for (r in load_readings(project$readings)) {
+    i <- match(r$image, links$image)
+    if (is.na(i)) next
+    if (identical(r$fish_id, links$fish_id[i]) && identical(r$otolith, links$otolith[i]) &&
+        identical(r$preparation, links$preparation[i])) next
+    r$fish_id <- links$fish_id[i]
+    r$otolith <- links$otolith[i]
+    r$preparation <- links$preparation[i]
+    save_reading(r, project$readings)
+  }
+}
+
+#' Suggest image links from file names
+#'
+#' Looks for a `fish_id` from the metadata in each image's file name (as a
+#' whole word, so `F1` does not match `F10`; the longest match wins), and for
+#' `left`/`right`/`L`/`R` and `whole`/`section`/`sect`/`sec`/`ws`.
+#'
+#' @param images Image paths.
+#' @param fish_ids Fish IDs from the metadata.
+#' @return A data frame with `image`, suggested `fish_id` (`NA` if none),
+#'   `otolith`, `preparation`, and `note` explaining problems.
+#' @export
+suggest_links <- function(images, fish_ids) {
+  fish_ids <- unique(fish_ids[!is.na(fish_ids) & nzchar(fish_ids)])
+  out <- lapply(images, function(img) {
+    name <- tools::file_path_sans_ext(basename(img))
+    full <- tolower(paste(dirname(img), name))
+    tokens <- strsplit(full, "[^a-z0-9]+")[[1]]
+    word <- function(x) {
+      grepl(paste0("(^|[^a-z0-9])", regex_escape(tolower(x)), "($|[^a-z0-9])"), full)
+    }
+    hits <- fish_ids[vapply(fish_ids, word, logical(1))]
+    hits <- hits[nchar(hits) == suppressWarnings(max(nchar(hits)))]
+    note <- if (length(hits) > 1) paste("Several fish match:", paste(hits, collapse = ", "))
+            else if (!length(hits)) "No fish ID found in the name" else ""
+    fish <- if (length(hits) == 1) hits else NA_character_
+    otolith <- if (any(tokens %in% c("left", "l", "lt", "lft"))) "left"
+               else if (any(tokens %in% c("right", "r", "rt", "rgt"))) "right" else "unknown"
+    prep <- if (any(grepl("^(section|sectioned|sect|sec|ts|ws)$", tokens))) "section"
+            else if (any(tokens %in% c("whole", "wh", "w"))) "whole" else "whole"
+    data.frame(image = img, fish_id = fish, otolith = otolith, preparation = prep,
+               note = note, stringsAsFactors = FALSE)
+  })
+  if (!length(out)) {
+    return(data.frame(image = character(), fish_id = character(), otolith = character(),
+                      preparation = character(), note = character()))
+  }
+  do.call(rbind, out)
+}
+
+regex_escape <- function(x) gsub("([][{}()+*^$|\\\\?.\\\\])", "\\\\\\1", x)
+
+#' Link status of every image
+#'
+#' @param project A project from [open_project()].
+#' @param images,links,metadata,readings Project contents; read from the
+#'   project by default.
+#' @return A data frame with one row per image file or link: `image`,
+#'   `status` (`"linked"`, `"not linked"`, `"unknown fish"` or
+#'   `"missing image"`), `fish_id`, `otolith`, `preparation`, `n_readings`.
+#' @export
+image_status <- function(project, images = project_images(project), links = read_links(project),
+                         metadata = read_metadata(project),
+                         readings = load_readings(project$readings)) {
+  all <- union(images, links$image)
+  lk <- links[match(all, links$image), , drop = FALSE]
+  read_images <- vapply(readings, function(r) r$image %||% NA_character_, character(1))
+  status <- ifelse(!all %in% images, "missing image",
+            ifelse(is.na(lk$fish_id), "not linked",
+            ifelse(!lk$fish_id %in% metadata$fish_id, "unknown fish", "linked")))
+  out <- data.frame(
+    image = all, status = status, fish_id = lk$fish_id, otolith = lk$otolith,
+    preparation = lk$preparation,
+    n_readings = vapply(all, function(i) sum(read_images == i), integer(1), USE.NAMES = FALSE),
+    stringsAsFactors = FALSE
+  )
+  out[order(out$status != "not linked", out$image), , drop = FALSE]
 }
 
 image_link <- function(links, image) {

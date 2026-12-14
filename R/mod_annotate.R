@@ -156,7 +156,6 @@ mod_annotate_ui <- function(id) {
   )
 
   htmltools::tagList(
-    shiny::uiOutput(ns("link_panel")),
     bslib::layout_columns(
       col_widths = c(9, 3),
       htmltools::div(viewer_card, profile_card),
@@ -203,7 +202,7 @@ mod_annotate_server <- function(id, ctx, nav) {
       if (is.null(ctx$project)) return("Open a project first.")
       if (is.null(ctx$image)) return("Choose an image first.")
       if (is.null(ctx$reader)) return("Choose your name in the Reader list first.")
-      if (is.null(link())) return("Link this image to a fish before annotating.")
+      if (is.null(link())) return("This image isn't linked to a fish. Link it on the Link tab.")
       NULL
     }
 
@@ -246,17 +245,7 @@ mod_annotate_server <- function(id, ctx, nav) {
       p <- ctx$project
       img <- ctx$image
       if (is.null(p) || is.null(img)) return(send("image", src = NULL))
-      path <- file.path(p$images, img)
-      src <- tryCatch({
-        if (needs_conversion(img)) {
-          paste0(ctx$cache_prefix, "/",
-                 utils::URLencode(convert_for_browser(path, ctx$cache_dir), reserved = TRUE))
-        } else {
-          parts <- strsplit(img, "/", fixed = TRUE)[[1]]
-          paste0(ctx$img_prefix, "/",
-                 paste(vapply(parts, utils::URLencode, "", reserved = TRUE), collapse = "/"))
-        }
-      }, error = function(e) {
+      src <- tryCatch(image_src(ctx, img), error = function(e) {
         notify(conditionMessage(e), "error")
         NULL
       })
@@ -600,7 +589,8 @@ mod_annotate_server <- function(id, ctx, nav) {
         htmltools::div(
           class = "d-flex align-items-center",
           htmltools::strong(paste("Fish", lk$fish_id)),
-          shiny::actionLink(ns("change_link"), "change", class = "ms-auto small")
+          shiny::actionLink(ns("change_link"), "change", class = "ms-auto small",
+                            title = "Change the fish, otolith or preparation on the Link tab")
         ),
         htmltools::div(class = "small",
           paste(c(paste(lk$otolith, "otolith"), lk$preparation,
@@ -677,82 +667,10 @@ mod_annotate_server <- function(id, ctx, nav) {
       }
     )
 
-    # Linking images to fish ---------------------------------------------------------
-    fish_choices <- function() {
-      md <- ctx$metadata
-      if (is.null(md) || !nrow(md)) return(character())
-      extra <- function(col, suffix = "") {
-        if (!col %in% names(md)) return("")
-        v <- md[[col]]
-        ifelse(is.na(v) | !nzchar(as.character(v)), "", paste0(" \u00b7 ", v, suffix))
-      }
-      stats::setNames(md$fish_id, paste0(md$fish_id, extra("species"), extra("length_mm", " mm"),
-                                         extra("capture_date")))
-    }
-
-    link_fields <- function(lk = NULL) {
-      htmltools::tagList(
-        shiny::selectizeInput(ns("link_fish"), "Fish", choices = c("", fish_choices()),
-                              selected = lk$fish_id %||% "", width = "100%",
-                              options = list(placeholder = "Search fish ID, species\u2026")),
-        shiny::radioButtons(ns("link_otolith"), "Otolith", choices = otolith_choices,
-                            selected = lk$otolith %||% "left", inline = TRUE),
-        shiny::radioButtons(ns("link_prep"), "Preparation", choices = preparation_choices,
-                            selected = lk$preparation %||% "whole", inline = TRUE)
-      )
-    }
-
-    output$link_panel <- shiny::renderUI({
-      if (is.null(ctx$project) || is.null(ctx$image) || !is.null(link())) return(NULL)
-      if (!length(fish_choices())) {
-        return(htmltools::div(
-          class = "alert alert-warning",
-          htmltools::strong("No fish in metadata.csv. "),
-          "Every image must be linked to a fish in the project's metadata before it can be ",
-          "aged. Add fish to ", htmltools::code("metadata.csv"),
-          " and press Reload metadata."
-        ))
-      }
-      bslib::card(
-        class = "border-warning",
-        bslib::card_header(class = "bg-warning-subtle",
-                           paste("Link", ctx$image, "to a fish before annotating")),
-        bslib::card_body(
-          do.call(bslib::layout_columns, c(list(col_widths = c(5, 3, 4)), as.list(link_fields()))),
-          shiny::actionButton(ns("link_go"), "Link image", icon = shiny::icon("link"),
-                              class = "btn-primary")
-        )
-      )
-    })
-
+    # Changing the link happens on the Link tab.
     shiny::observeEvent(input$change_link, {
-      shiny::showModal(shiny::modalDialog(
-        title = paste("Change fish for", ctx$image),
-        link_fields(link()),
-        htmltools::p(class = "small text-muted",
-                     "Every reading of this image will be updated to the new fish when next opened."),
-        footer = htmltools::tagList(
-          shiny::modalButton("Cancel"),
-          shiny::actionButton(ns("link_go"), "Save", class = "btn-primary")
-        )
-      ))
-    })
-
-    shiny::observeEvent(input$link_go, {
-      if (!nzchar(input$link_fish %||% "")) return(notify("Choose a fish from the list."))
-      ok <- tryCatch({
-        link_image(ctx$project, ctx$image, input$link_fish, input$link_otolith,
-                   input$link_prep, linked_by = ctx$reader %||% computer_user())
-        TRUE
-      }, error = function(e) {
-        notify(conditionMessage(e), "error")
-        FALSE
-      })
-      if (ok) {
-        shiny::removeModal()
-        ctx$links <- read_links(ctx$project)
-        ctx$status_rev <- (ctx$status_rev %||% 0) + 1
-      }
+      ctx$link_focus <- ctx$image
+      bslib::nav_select("main", "link", session = session$rootScope())
     })
 
     # Save text that is still waiting on its typing delay (comments, transect

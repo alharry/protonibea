@@ -48,14 +48,7 @@ mod_project_ui <- function(id, config) {
     htmltools::div(
       class = "container-fluid pt-3",
       bslib::layout_columns(col_widths = c(7, 5), project_card, reader_card),
-      shiny::uiOutput(ns("overview")),
-      shiny::conditionalPanel(
-        "output.has_project", ns = ns,
-        bslib::card(
-          bslib::card_header(shiny::icon("fish"), "Fish in metadata.csv"),
-          DT::DTOutput(ns("fish"))
-        )
-      )
+      shiny::uiOutput(ns("overview"))
     )
   )
 }
@@ -198,8 +191,8 @@ mod_project_server <- function(id, ctx, config) {
         htmltools::div(
           class = "d-flex align-items-center gap-2 mb-2",
           shiny::actionButton(ns("fb_up"), NULL, icon = shiny::icon("arrow-up"),
-                              class = "btn-sm", title = "Up one folder",
-                              disabled = if (dirname(dir) == dir) NA),
+                              class = "btn-sm", title = "Up one folder") |>
+            disable_if(dirname(dir) == dir),
           htmltools::tags$code(class = "small text-break", dir),
           if (is_project(dir)) htmltools::span(class = "badge text-bg-primary", "project")
         ),
@@ -248,8 +241,8 @@ mod_project_server <- function(id, ctx, config) {
           htmltools::span(class = "me-auto small text-muted text-break", msg),
           cancel,
           shiny::actionButton(ns("fb_create"), "Create project", icon = shiny::icon("plus"),
-                              class = "btn-primary",
-                              disabled = if (!valid_project_name(name)) NA)
+                              class = "btn-primary") |>
+            disable_if(!valid_project_name(name))
         )
       }
     })
@@ -392,25 +385,25 @@ mod_project_server <- function(id, ctx, config) {
       ck <- ov$checks
       check_item <- function(items, text, fix) {
         if (!length(items)) return(NULL)
-        shown <- paste(utils::head(items, 8), collapse = ", ")
-        if (length(items) > 8) shown <- paste0(shown, ", \u2026")
         htmltools::tags$li(
-          htmltools::strong(sprintf("%d %s", length(items), text)), ": ", shown,
-          htmltools::div(class = "small text-muted", fix)
+          htmltools::strong(sprintf("%d %s", length(items), text)),
+          htmltools::span(class = "small text-muted", paste0(" \u2013 ", fix))
         )
       }
       checks <- htmltools::tagList(
         check_item(ck$unlinked_images, "image(s) not linked to a fish",
-                   "Open each on the Annotate tab and link it to a fish."),
+                   "they can't be annotated until linked"),
         check_item(ck$links_unknown_fish, "image(s) linked to a fish not in metadata.csv",
-                   "Add the fish to metadata.csv and press Reload, or re-link the image."),
+                   "add the fish to metadata.csv or relink"),
         check_item(ck$links_missing_image, "linked image(s) missing from images/",
-                   "Restore the file, or remove its row from image_links.csv."),
+                   "restore the file or unlink it"),
         check_item(ck$readings_missing_image, "reading(s) whose image is missing",
-                   "Restore the image file to images/."),
+                   "restore the image file to images/"),
         check_item(ck$fish_without_images, "fish with no images yet",
-                   "Fine if their otoliths are still to be imaged.")
+                   "fine if still to be imaged")
       )
+      link_issues <- length(ck$unlinked_images) + length(ck$links_unknown_fish) +
+        length(ck$links_missing_image)
       n_checks <- sum(lengths(ck[setdiff(names(ck), "fish_without_images")]))
 
       readers <- ov$readers
@@ -467,8 +460,14 @@ mod_project_server <- function(id, ctx, config) {
               shiny::icon(if (n_checks) "triangle-exclamation" else "circle-check"),
               "Data checks"
             ),
-            if (length(htmltools::tagList(checks)) && any(lengths(ck) > 0)) {
-              htmltools::tags$ul(class = "mb-0", checks)
+            if (any(lengths(ck) > 0)) {
+              htmltools::tagList(
+                htmltools::tags$ul(class = "mb-2", checks),
+                if (link_issues) {
+                  shiny::actionButton(ns("to_link"), "Go to the Link tab",
+                                      icon = shiny::icon("link"), class = "btn-sm btn-outline-primary")
+                }
+              )
             } else {
               htmltools::p(class = "text-success mb-0", "No problems found.")
             }
@@ -477,15 +476,8 @@ mod_project_server <- function(id, ctx, config) {
       )
     })
 
-    output$fish <- DT::renderDT({
-      ov <- overview()
-      shiny::req(ov)
-      f <- ov$fish
-      front <- c("fish_id", "n_images", "n_readings")
-      f <- f[, c(front, setdiff(names(f), front)), drop = FALSE]
-      names(f)[2:3] <- c("images", "readings")
-      DT::datatable(f, rownames = FALSE, filter = "top",
-                    options = list(pageLength = 10, scrollX = TRUE))
+    shiny::observeEvent(input$to_link, {
+      bslib::nav_select("main", "link", session = session$rootScope())
     })
 
     # Buttons on the welcome page.
@@ -524,11 +516,11 @@ welcome_ui <- function(ns) {
         htmltools::div(
           step(1, "Open or create a project",
                "Click Open project\u2026 to find an existing project, or New project\u2026 to set one up."),
-          step(2, "Add your fish and images",
-               "List fish in metadata.csv (a fish_id column is required) and copy images ",
-               "into the images/ folder, then press Reload."),
+          step(2, "Add your fish and images, and link them",
+               "List fish in metadata.csv (a fish_id column is required), copy images ",
+               "into the images/ folder, then link each image to its fish on the Link tab."),
           step(3, "Choose your name and start annotating",
-               "Each image is linked to a fish the first time it is opened.")
+               "Only linked images can be annotated.")
         ),
         htmltools::div(
           class = "text-center p-3 rounded bg-body-tertiary",
