@@ -79,7 +79,8 @@ open_project <- function(path) {
     exports = file.path(root, "exports"),
     metadata = file.path(root, "metadata.csv"),
     readers = file.path(root, "readers.csv"),
-    links = file.path(root, "image_links.csv")
+    links = file.path(root, "image_links.csv"),
+    default_preparation = cfg$default_preparation %||% "whole"
   ), class = "protonibea_project", restored = restored)
 }
 
@@ -337,41 +338,118 @@ update_reading_links <- function(project, links) {
 
 #' Suggest image links from file names
 #'
-#' Looks for a `fish_id` from the metadata in each image's file name (as a
-#' whole word, so `F1` does not match `F10`; the longest match wins), and for
-#' `left`/`right`/`L`/`R` and `whole`/`section`/`sect`/`sec`/`ts`.
+#' Looks for a `fish_id` from the metadata in each image's file name (or
+#' folder), and for `left`/`right`/`L`/`R` and
+#' `whole`/`section`/`sect`/`sec`/`ts`.
+#'
+#' Fish IDs are matched loosely, because images are often named a little
+#' differently from the metadata: separators and leading zeros in numbers are
+#' ignored, so `BA24061201_2`, `BA240612-01` and `BA2406121` all match fish
+#' `BA240612-1`; and a letter prefix matches when one starts with the other
+#' (`BAR240612-1` matches `BA240612-1`, but `LC240612-1` does not). IDs that
+#' are short numbers (fewer than four digits) must match exactly. A number
+#' must end where the fish's number ends, so `F1` never matches `F10`. An
+#' exact match beats a loose one, and an exact prefix beats a shorter or
+#' longer one; if several fish still match equally well none is suggested and
+#' the note lists them.
 #'
 #' @param images Image paths.
 #' @param fish_ids Fish IDs from the metadata.
+#' @param preparation Preparation to suggest when the file name does not say.
 #' @return A data frame with `image`, suggested `fish_id` (`NA` if none),
-#'   `otolith`, `preparation`, and `note` explaining problems.
+#'   `otolith`, `preparation`, and `note` explaining problems or loose
+#'   matches.
 #' @export
-suggest_links <- function(images, fish_ids) {
+suggest_links <- function(images, fish_ids, preparation = c("whole", "section")) {
+  preparation <- match.arg(preparation)
   fish_ids <- unique(fish_ids[!is.na(fish_ids) & nzchar(fish_ids)])
-  out <- lapply(images, function(img) {
-    name <- tools::file_path_sans_ext(basename(img))
-    full <- tolower(paste(dirname(img), name))
-    tokens <- strsplit(full, "[^a-z0-9]+")[[1]]
-    word <- function(x) {
-      grepl(paste0("(^|[^a-z0-9])", regex_escape(tolower(x)), "($|[^a-z0-9])"), full)
-    }
-    hits <- fish_ids[vapply(fish_ids, word, logical(1))]
-    hits <- hits[nchar(hits) == suppressWarnings(max(nchar(hits)))]
-    note <- if (length(hits) > 1) paste("Several fish match:", paste(hits, collapse = ", "))
-            else if (!length(hits)) "No fish ID found in the name" else ""
-    fish <- if (length(hits) == 1) hits else NA_character_
-    otolith <- if (any(tokens %in% c("left", "l", "lt", "lft"))) "left"
-               else if (any(tokens %in% c("right", "r", "rt", "rgt"))) "right" else "unknown"
-    prep <- if (any(grepl("^(section|sectioned|sect|sec|ts)$", tokens))) "section"
-            else if (any(tokens %in% c("whole", "wh", "w"))) "whole" else "whole"
-    data.frame(image = img, fish_id = fish, otolith = otolith, preparation = prep,
-               note = note, stringsAsFactors = FALSE)
-  })
-  if (!length(out)) {
+  if (!length(images)) {
     return(data.frame(image = character(), fish_id = character(), otolith = character(),
                       preparation = character(), note = character()))
   }
+  names <- tools::file_path_sans_ext(basename(images))
+  full <- tolower(paste(dirname(images), names))
+  score <- fish_match_scores(full, fish_ids)
+
+  out <- lapply(seq_along(images), function(k) {
+    sc <- score[k, ]
+    best <- if (length(sc)) max(sc) else 0
+    hits <- if (best > 0) fish_ids[sc == best] else character()
+    # Several exact matches (F1_F10): the longest ID wins, as F1 is part of F10.
+    if (best == 4) hits <- hits[nchar(hits) == max(nchar(hits))]
+    fish <- if (length(hits) == 1) hits else NA_character_
+    note <- if (length(hits) > 1) paste("Several fish match:", paste(hits, collapse = ", "))
+            else if (!length(hits)) "No fish ID found in the name"
+            else if (best < 4) "Close match; check the fish" else ""
+    tokens <- strsplit(full[k], "[^a-z0-9]+")[[1]]
+    otolith <- if (any(tokens %in% c("left", "l", "lt", "lft"))) "left"
+               else if (any(tokens %in% c("right", "r", "rt", "rgt"))) "right" else "unknown"
+    prep <- if (any(grepl("^(section|sectioned|sect|sec|ts)$", tokens))) "section"
+            else if (any(tokens %in% c("whole", "wh", "w"))) "whole" else preparation
+    data.frame(image = images[k], fish_id = fish, otolith = otolith, preparation = prep,
+               note = note, stringsAsFactors = FALSE)
+  })
   do.call(rbind, out)
+}
+
+# How well each fish ID matches each (lower-case) name: a matrix with one row
+# per name and one column per fish. 4 = the ID appears exactly as a whole
+# word; 3 = a loose match with the same letter prefix; 2 = a loose match with
+# a longer or shorter prefix (BA/BAR); 0 = no match.
+fish_match_scores <- function(names, fish_ids) {
+  sc <- matrix(0, nrow = length(names), ncol = length(fish_ids))
+  for (j in seq_along(fish_ids)) {
+    id <- tolower(fish_ids[j])
+    exact <- grepl(paste0("(^|[^a-z0-9])", regex_escape(id), "($|[^a-z0-9])"), names)
+    rx <- loose_id_regex(id)
+    loose <- if (is.null(rx)) integer(length(names)) else {
+      m <- regexpr(rx$pattern, names, perl = TRUE)
+      if (!rx$letters_first) ifelse(m > 0, 3L, 0L) else {
+        st <- attr(m, "capture.start")[, 1]
+        ln <- attr(m, "capture.length")[, 1]
+        got <- ifelse(m > 0, substr(names, st, st + ln - 1), NA_character_)
+        ifelse(is.na(got), 0L, ifelse(got == rx$letters, 3L, 2L))
+      }
+    }
+    sc[, j] <- ifelse(exact, 4L, loose)
+  }
+  sc
+}
+
+# A regular expression matching a fish ID written loosely: any one separator
+# (or none) between its parts, extra leading zeros on numbers, and a leading
+# letter prefix that may be longer or shorter (BA/BAR). NULL (exact matching
+# only) when the ID has no letters or digits, or is a short number.
+loose_id_regex <- function(id) {
+  tok <- regmatches(id, gregexpr("[a-z]+|[0-9]+", id))[[1]]
+  if (!length(tok)) return(NULL)
+  is_num <- grepl("^[0-9]", tok)
+  part <- ifelse(is_num, paste0("0*", sub("^0+(?=.)", "", tok, perl = TRUE)), tok)
+  letters_first <- !is_num[1]
+  if (letters_first) {
+    L <- tok[1]
+    # A shortened prefix keeps at least two letters (BAR -> BA, not B).
+    shorter <- if (nchar(L) > 2) substring(L, 1, 2:(nchar(L) - 1)) else character()
+    part[1] <- paste0("(", paste(c(paste0(L, "[a-z]*"), rev(shorter)), collapse = "|"), ")")
+  } else if (sum(nchar(tok[is_num])) < 4) {
+    return(NULL) # short numbers like "12" would match too much; exact only
+  }
+  pattern <- paste0(
+    if (letters_first) "(?<![a-z0-9])" else "(?<![0-9])",
+    paste(part, collapse = "[^a-z0-9]?"),
+    if (is_num[length(tok)]) "(?![0-9])" else "(?![a-z])"
+  )
+  list(pattern = pattern, letters_first = letters_first, letters = if (letters_first) tok[1])
+}
+
+# Change settings stored in the project's protonibea.json.
+update_project_config <- function(project, ...) {
+  path <- file.path(project$root, "protonibea.json")
+  cfg <- utils::modifyList(jsonlite::fromJSON(path, simplifyVector = FALSE), list(...))
+  tmp <- paste0(path, ".tmp")
+  writeLines(jsonlite::toJSON(cfg, auto_unbox = TRUE, pretty = TRUE, null = "null"), tmp)
+  file.rename(tmp, path)
+  invisible(cfg)
 }
 
 regex_escape <- function(x) gsub("([][{}()+*^$|\\\\?.\\\\])", "\\\\\\1", x)

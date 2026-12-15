@@ -180,3 +180,31 @@ test_that("open_project puts back missing project folders", {
   expect_equal(attr(q, "restored"), "images")
   expect_length(attr(open_project(p$root), "restored"), 0)
 })
+
+test_that("suggest_links matches loosely written fish IDs", {
+  ids <- c("BA240612-1", "BA240612-2", "BA240612-12", "BA240613-1", "BAR240613-1",
+           "BA210928-1", "LC210928-1", "F1", "F10", "12")
+  s <- suggest_links(c("BA24061201_2.tif", "BA2406121.jpg", "BAR240612-1.jpg",
+                       "BA24061212_1.tif", "BA24061301_1.tif", "BAR24061301_1.tif",
+                       "LC21092801.tif", "f01.jpg", "F10.jpg", "BA24061302_1.tif",
+                       "x_12_left.jpg", "y_1_left.jpg"), ids)
+  expect_equal(s$fish_id, c("BA240612-1", "BA240612-1", "BA240612-1", "BA240612-12",
+                            "BA240613-1", "BAR240613-1", "LC210928-1", "F1", "F10",
+                            NA, "12", NA))
+  expect_match(s$note[1], "Close match")
+  expect_equal(s$note[9], "")
+})
+
+test_that("suggest_links uses the default preparation when the name doesn't say", {
+  s <- suggest_links(c("F1.tif", "F1_whole.tif", "F1_sect.tif"), "F1", preparation = "section")
+  expect_equal(s$preparation, c("section", "whole", "section"))
+  expect_equal(suggest_links("F1.tif", "F1")$preparation, "whole")
+})
+
+test_that("default preparation is kept in the project", {
+  p <- create_project(file.path(tempfile(), "prep"))
+  expect_equal(p$default_preparation, "whole")
+  update_project_config(p, default_preparation = "section")
+  expect_equal(open_project(p$root)$default_preparation, "section")
+  expect_equal(jsonlite::fromJSON(file.path(p$root, "protonibea.json"))$name, "prep")
+})

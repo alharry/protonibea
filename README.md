@@ -118,7 +118,12 @@ annotated; only linked images appear on the Annotate tab. On the **Link** tab:
   unlinked image is selected.
 - **Suggest links from file names…** finds fish IDs (and `left`/`right`,
   `whole`/`section`) in file names such as `F001_L_section.jpg` and lists
-  suggested links; untick any that are wrong and press **Link**.
+  suggested links; untick any that are wrong and press **Link**. Names
+  needn't match the metadata exactly: separators and leading zeros are
+  ignored and `BA`/`BAR` prefixes match, so `BA24061201_2.tif` is suggested
+  for fish `BA240612-1` (marked "Close match" for you to check). Choose
+  whether images are whole or sectioned when the name doesn't say; the
+  choice is kept with the project.
 - Click a fish in the fish table to list its images.
 
 - **Import metadata…** replaces `metadata.csv` with a CSV you choose, such

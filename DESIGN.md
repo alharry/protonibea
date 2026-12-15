@@ -75,7 +75,13 @@ separate step done on the **Link** tab, which has:
   (left / right / unknown) and preparation (whole / section / other);
 - **suggestions from file names**: fish IDs, `left`/`right`/`L`/`R` and
   `whole`/`section` found in file names are offered as suggested links in a
-  review table; nothing is linked until the user accepts them;
+  review table; nothing is linked until the user accepts them. Fish IDs are
+  matched loosely (separators and leading zeros ignored; a letter prefix
+  matches a longer or shorter one, e.g. `BA`/`BAR`, keeping at least two
+  letters; short all-number IDs must match exactly). Exact matches beat
+  loose ones and an exact prefix beats a different one; remaining ties are
+  flagged, not guessed. The preparation to assume when the name doesn't say
+  is stored as `default_preparation` in `protonibea.json`;
 - the fish metadata table with image and reading counts per fish.
 
 Relinking an image that already has readings updates the `fish_id`,

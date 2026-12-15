@@ -4,19 +4,34 @@
 \alias{suggest_links}
 \title{Suggest image links from file names}
 \usage{
-suggest_links(images, fish_ids)
+suggest_links(images, fish_ids, preparation = c("whole", "section"))
 }
 \arguments{
 \item{images}{Image paths.}
 
 \item{fish_ids}{Fish IDs from the metadata.}
+
+\item{preparation}{Preparation to suggest when the file name does not say.}
 }
 \value{
 A data frame with \code{image}, suggested \code{fish_id} (\code{NA} if none),
-\code{otolith}, \code{preparation}, and \code{note} explaining problems.
+\code{otolith}, \code{preparation}, and \code{note} explaining problems or loose
+matches.
 }
 \description{
-Looks for a \code{fish_id} from the metadata in each image's file name (as a
-whole word, so \code{F1} does not match \code{F10}; the longest match wins), and for
-\code{left}/\code{right}/\code{L}/\code{R} and \code{whole}/\code{section}/\code{sect}/\code{sec}/\code{ws}.
+Looks for a \code{fish_id} from the metadata in each image's file name (or
+folder), and for \code{left}/\code{right}/\code{L}/\code{R} and
+\code{whole}/\code{section}/\code{sect}/\code{sec}/\code{ts}.
+}
+\details{
+Fish IDs are matched loosely, because images are often named a little
+differently from the metadata: separators and leading zeros in numbers are
+ignored, so \code{BA24061201_2}, \code{BA240612-01} and \code{BA2406121} all match fish
+\code{BA240612-1}; and a letter prefix matches when one starts with the other
+(\code{BAR240612-1} matches \code{BA240612-1}, but \code{LC240612-1} does not). IDs that
+are short numbers (fewer than four digits) must match exactly. A number
+must end where the fish's number ends, so \code{F1} never matches \code{F10}. An
+exact match beats a loose one, and an exact prefix beats a shorter or
+longer one; if several fish still match equally well none is suggested and
+the note lists them.
 }

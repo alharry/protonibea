@@ -83,6 +83,12 @@ mod_link_server <- function(id, ctx) {
     fish_only <- shiny::reactiveVal(NULL) # list only this fish's images
     show_all <- shiny::reactiveVal(FALSE) # list all images, whatever the filter says
 
+    # Preparation to assume when a file name doesn't say; kept in the project.
+    default_prep <- shiny::reactiveVal("whole")
+    shiny::observeEvent(ctx$project, {
+      default_prep(ctx$project$default_preparation %||% "whole")
+    })
+
     metadata <- shiny::reactive({
       ctx$metadata %||% data.frame(fish_id = character(), stringsAsFactors = FALSE)
     })
@@ -240,7 +246,7 @@ mod_link_server <- function(id, ctx) {
       md <- metadata()
       if (is.null(cur)) return(NULL)
       linked <- !is.na(cur$fish_id)
-      guess <- if (!linked) suggest_links(cur$image, md$fish_id) else NULL
+      guess <- if (!linked) suggest_links(cur$image, md$fish_id, default_prep()) else NULL
       fish <- if (linked) cur$fish_id else guess$fish_id
       list(
         image = cur$image, linked = linked, guessed = !linked && !is.na(fish),
@@ -381,22 +387,48 @@ mod_link_server <- function(id, ctx) {
       shiny::req(st)
       todo <- st$image[st$status %in% c("not linked", "unknown fish")]
       if (!length(todo)) return(shiny::showNotification("Every image is already linked."))
-      sg <- suggest_links(todo, metadata()$fish_id)
+      suggest_todo(todo)
+      sg <- suggest_links(todo, metadata()$fish_id, default_prep())
       suggestions(sg)
-      found <- which(!is.na(sg$fish_id))
       shiny::showModal(shiny::modalDialog(
         title = "Suggested links from file names", size = "xl", easyClose = TRUE,
-        htmltools::p(
-          sprintf("A fish was found in %d of %d file names. ", length(found), nrow(sg)),
-          "Rows with a fish are ticked; untick any that are wrong, then press Link. ",
-          "Images you don't link stay in the Not linked list to do by hand."
-        ),
+        shiny::uiOutput(ns("suggest_intro")),
+        shiny::radioButtons(ns("suggest_prep"),
+                            "When the file name doesn't say, the preparation is",
+                            c(Whole = "whole", Section = "section"),
+                            selected = default_prep(), inline = TRUE),
         DT::DTOutput(ns("suggest_table")),
         footer = htmltools::tagList(
           shiny::modalButton("Cancel"),
           shiny::uiOutput(ns("suggest_go"), inline = TRUE)
         )
       ))
+    })
+
+    suggest_todo <- shiny::reactiveVal(character())
+
+    output$suggest_intro <- shiny::renderUI({
+      sg <- suggestions()
+      shiny::req(sg)
+      n_close <- sum(!is.na(sg$fish_id) & nzchar(sg$note))
+      htmltools::p(paste0(
+        sprintf("A fish was found in %d of %d file names", sum(!is.na(sg$fish_id)), nrow(sg)),
+        if (n_close) sprintf(" (%d named a little differently from the metadata; see Note)",
+                             n_close),
+        ". Rows with a fish are ticked; untick any that are wrong, then press Link. ",
+        "Images you don't link stay in the Not linked list to do by hand."
+      ))
+    })
+
+    # Changing the default preparation re-makes the suggestions and is saved in
+    # the project, so the Link form's guesses use it too.
+    shiny::observeEvent(input$suggest_prep, {
+      shiny::req(ctx$project, input$suggest_prep != default_prep())
+      default_prep(input$suggest_prep)
+      tryCatch(update_project_config(ctx$project, default_preparation = input$suggest_prep),
+               error = function(e) notify(paste("Could not save the setting:",
+                                                conditionMessage(e))))
+      suggestions(suggest_links(suggest_todo(), metadata()$fish_id, input$suggest_prep))
     })
 
     output$suggest_table <- DT::renderDT({
