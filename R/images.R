@@ -20,7 +20,9 @@ convert_for_browser <- function(path, cache_dir) {
   out_name <- paste0(sanitize_name(path), ".png")
   out <- file.path(cache_dir, out_name)
   if (!file.exists(out) || file.mtime(out) < file.mtime(path)) {
-    magick::image_write(magick::image_read(path)[1], out, format = "png")
+    # Apply any orientation tag, as read_image() does for profiles and
+    # annotated images, so marks line up with what the reader saw.
+    magick::image_write(read_image(path), out, format = "png")
   }
   out_name
 }

@@ -16,13 +16,20 @@ See [DESIGN.md](DESIGN.md) for the data model, architecture and roadmap.
 
 ## Install
 
+You need R 4.1 or later. Install protonibea from GitHub with
+[pak](https://pak.r-lib.org), which also installs everything it needs
+(shiny, magick and so on):
+
 ```r
-# install.packages("remotes")
-remotes::install_github("alharry/protonibea")
+# install.packages("pak")
+pak::pak("alharry/protonibea")
 ```
 
-protonibea uses the `magick` package to read images, draw annotated images
-and display TIFF files.
+Run the same command again to update to the latest version.
+
+Then start the app with `protonibea::run_app()`, or make a double-click
+launcher on your Desktop with `protonibea::create_launcher()` (see
+[Starting the app](#starting-the-app)).
 
 ## Try it
 
@@ -52,9 +59,15 @@ my-study/
 └── exports/          tables and annotated images
 ```
 
-1. Fill in `metadata.csv` with your fish. **A fish must be in the metadata
-   before its otoliths can be aged.**
-2. Copy images into `images/`.
+1. Add your fish metadata: fill in `metadata.csv`, or once the app is
+   running, use **Import metadata…** on the Link tab to bring in a CSV such
+   as a database export. **A fish must be in the metadata
+   before its otoliths can be aged.** Besides `fish_id`, any columns are
+   kept; species, length and date are recognised under common names (e.g.
+   `scientific_name`, `TL`/`FL`, `date`) as well as `species`, `length_mm`
+   and `capture_date`.
+2. Copy images into `images/`. New images are noticed whenever you switch
+   tab (or press **Reload**).
 3. Run `run_app("~/otoliths/my-study")`. Next time, `run_app()` reopens the
    last project and reader.
 
@@ -98,7 +111,9 @@ annotated; only linked images appear on the Annotate tab. On the **Link** tab:
   that is not in the metadata, or a linked image that has gone missing), or
   **All**. Choose an image to preview it.
 - Pick the fish (search by ID, species, length or date), the otolith and the
-  preparation, then **Link image**. For an image that isn't linked yet, the
+  preparation, then **Link image**. For an image that is already linked,
+  change any of these and press **Save changes** (it is only enabled when
+  something has changed). For an image that isn't linked yet, the
   form starts from what the file name suggests. After linking, the next
   unlinked image is selected.
 - **Suggest links from file names…** finds fish IDs (and `left`/`right`,
@@ -106,9 +121,16 @@ annotated; only linked images appear on the Annotate tab. On the **Link** tab:
   suggested links; untick any that are wrong and press **Link**.
 - Click a fish in the fish table to list its images.
 
+- **Import metadata…** replaces `metadata.csv` with a CSV you choose, such
+  as an export from the database. You see the number of fish, the columns
+  and any linked images whose fish is missing before anything changes; the
+  old file is kept in `metadata_backups/`. The browser remembers the last
+  folder you imported from.
+
 Relinking an image that already has readings updates those readings too.
-Images with readings can't be unlinked; relink them instead. Fish metadata
-is never edited in the app: change `metadata.csv` and press **Reload**.
+Images with readings can't be unlinked; relink them instead. Fish records
+are never edited in the app: import a new file, or change `metadata.csv`
+and press **Reload**.
 
 ## Reading an otolith
 

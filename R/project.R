@@ -101,19 +101,86 @@ read_csv_chr <- function(path, cols = NULL) {
 #' @return A data frame with one row per fish.
 #' @export
 read_metadata <- function(project) {
-  md <- read_csv_chr(project$metadata)
+  clean_metadata(read_csv_chr(project$metadata), "metadata.csv")
+}
+
+# Checks shared by read_metadata() and check_metadata_file(): a fish_id column
+# with unique values. Rows without a fish_id are dropped.
+clean_metadata <- function(md, what) {
   if (!"fish_id" %in% names(md)) {
-    stop("metadata.csv must have a 'fish_id' column.", call. = FALSE)
+    stop(what, " must have a 'fish_id' column.", call. = FALSE)
   }
   md <- md[!is.na(md$fish_id) & nzchar(md$fish_id), , drop = FALSE]
   dup <- unique(md$fish_id[duplicated(md$fish_id)])
   if (length(dup)) {
-    stop("Duplicate fish_id in metadata.csv: ", paste(utils::head(dup, 10), collapse = ", "),
-         call. = FALSE)
+    stop("Duplicate fish_id in ", what, ": ", paste(utils::head(dup, 10), collapse = ", "),
+         if (length(dup) > 10) ", ...", call. = FALSE)
   }
   if ("length_mm" %in% names(md)) md$length_mm <- suppressWarnings(as.numeric(md$length_mm))
   rownames(md) <- NULL
   md
+}
+
+#' Import a metadata file into a project
+#'
+#' `check_metadata_file()` reads a CSV and reports what importing it would
+#' do, without changing anything: it fails if the file has no `fish_id`
+#' column or duplicate fish IDs, and lists linked images whose fish is not in
+#' the new file. `import_metadata()` runs the same checks, backs up the
+#' project's current `metadata.csv` to `metadata_backups/`, and replaces it
+#' with the file.
+#'
+#' @param project A project from [open_project()].
+#' @param file Path to a CSV file with one row per fish and a `fish_id`
+#'   column, such as an export from a database.
+#' @return A list with `file`, `n_fish`, `n_fish_before`, `n_no_id` (rows
+#'   without a fish_id, which are ignored), `columns`, `orphaned_images`
+#'   (linked images whose fish is missing from the file) and, from
+#'   `import_metadata()`, `backup` (path of the backup, or `NULL`).
+#' @export
+check_metadata_file <- function(project, file) {
+  if (!file.exists(file)) stop("File not found: ", file, call. = FALSE)
+  if (!tolower(tools::file_ext(file)) %in% c("csv", "txt")) {
+    stop("Choose a CSV file.", call. = FALSE)
+  }
+  raw <- tryCatch(read_csv_chr(file), error = function(e) {
+    stop("Could not read ", basename(file), " as a CSV file: ", conditionMessage(e), call. = FALSE)
+  })
+  md <- clean_metadata(raw, basename(file))
+  if (!nrow(md)) stop(basename(file), " has no fish with a fish_id.", call. = FALSE)
+  before <- tryCatch(nrow(read_metadata(project)), error = function(e) NA_integer_)
+  links <- read_links(project)
+  list(
+    file = normalizePath(file, winslash = "/"),
+    n_fish = nrow(md),
+    n_fish_before = before,
+    n_no_id = nrow(raw) - nrow(md),
+    columns = names(md),
+    orphaned_images = links$image[!links$fish_id %in% md$fish_id]
+  )
+}
+
+#' @rdname check_metadata_file
+#' @export
+import_metadata <- function(project, file) {
+  chk <- check_metadata_file(project, file)
+  if (normalizePath(project$metadata, winslash = "/", mustWork = FALSE) == chk$file) {
+    stop("That is already the project's metadata.csv.", call. = FALSE)
+  }
+  chk$backup <- NULL
+  if (file.exists(project$metadata) && file.size(project$metadata) > 0) {
+    dir <- file.path(project$root, "metadata_backups")
+    dir.create(dir, showWarnings = FALSE)
+    chk$backup <- file.path(dir, paste0("metadata-", format(Sys.time(), "%Y%m%d-%H%M%S"), ".csv"))
+    if (!file.copy(project$metadata, chk$backup)) {
+      stop("Could not back up the current metadata.csv; nothing was changed.", call. = FALSE)
+    }
+  }
+  tmp <- paste0(project$metadata, ".tmp")
+  if (!file.copy(file, tmp, overwrite = TRUE) || !file.rename(tmp, project$metadata)) {
+    stop("Could not write metadata.csv.", call. = FALSE)
+  }
+  invisible(chk)
 }
 
 #' Readers
@@ -264,7 +331,7 @@ update_reading_links <- function(project, links) {
 #'
 #' Looks for a `fish_id` from the metadata in each image's file name (as a
 #' whole word, so `F1` does not match `F10`; the longest match wins), and for
-#' `left`/`right`/`L`/`R` and `whole`/`section`/`sect`/`sec`/`ws`.
+#' `left`/`right`/`L`/`R` and `whole`/`section`/`sect`/`sec`/`ts`.
 #'
 #' @param images Image paths.
 #' @param fish_ids Fish IDs from the metadata.
@@ -287,7 +354,7 @@ suggest_links <- function(images, fish_ids) {
     fish <- if (length(hits) == 1) hits else NA_character_
     otolith <- if (any(tokens %in% c("left", "l", "lt", "lft"))) "left"
                else if (any(tokens %in% c("right", "r", "rt", "rgt"))) "right" else "unknown"
-    prep <- if (any(grepl("^(section|sectioned|sect|sec|ts|ws)$", tokens))) "section"
+    prep <- if (any(grepl("^(section|sectioned|sect|sec|ts)$", tokens))) "section"
             else if (any(tokens %in% c("whole", "wh", "w"))) "whole" else "whole"
     data.frame(image = img, fish_id = fish, otolith = otolith, preparation = prep,
                note = note, stringsAsFactors = FALSE)
@@ -408,5 +475,45 @@ project_overview <- function(project, readings = load_readings(project$readings)
       fish_without_images = setdiff(fish$fish_id, lk$fish_id),
       readings_missing_image = unique(setdiff(rs$image, images))
     )
+  )
+}
+
+#' Key details of each fish, whatever the metadata columns are called
+#'
+#' Finds the species, length and capture date in metadata that may use
+#' different column names: species from `species`, `scientific_name`,
+#' `species_long`, `common_name` or `common`; length from `length_mm` (with
+#' `length_type`) or else `TL`, `FL` or `SL` (in mm); date from
+#' `capture_date`, `date` or `start_date`.
+#'
+#' @param md Metadata, as from [read_metadata()].
+#' @return A data frame with character columns `species`, `length` (e.g.
+#'   `"824 mm TL"`) and `date`, one row per row of `md`; `NA` where unknown.
+#' @export
+fish_key_fields <- function(md) {
+  n <- nrow(md)
+  ok <- function(x) !is.na(x) & nzchar(trimws(as.character(x)))
+  first_of <- function(cols) {
+    out <- rep(NA_character_, n)
+    for (col in intersect(cols, names(md))) {
+      v <- as.character(md[[col]])
+      out <- ifelse(is.na(out) & ok(v), v, out)
+    }
+    out
+  }
+  len <- rep(NA_character_, n)
+  if ("length_mm" %in% names(md)) {
+    type <- if ("length_type" %in% names(md)) md$length_type else NA
+    len <- ifelse(ok(md$length_mm),
+                  paste0(md$length_mm, " mm", ifelse(ok(type), paste0(" ", type), "")), NA)
+  }
+  for (col in intersect(c("TL", "FL", "SL"), names(md))) {
+    len <- ifelse(is.na(len) & ok(md[[col]]), paste(md[[col]], "mm", col), len)
+  }
+  data.frame(
+    species = first_of(c("species", "scientific_name", "species_long", "common_name", "common")),
+    length = len,
+    date = substr(first_of(c("capture_date", "date", "start_date")), 1, 10),
+    stringsAsFactors = FALSE
   )
 }

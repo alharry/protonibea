@@ -13,10 +13,33 @@ app_server <- function(config) {
     annotate <- mod_annotate_server("annotate", ctx, nav)
     mod_data_server("data", ctx)
 
-    # Pick up readings saved by other people (e.g. in a shared folder) whenever
-    # the user changes tab.
+    # Images the app last listed, to notice files added or removed since.
+    known_images <- NULL
+    shiny::observeEvent(list(ctx$project, ctx$images_rev), {
+      p <- ctx$project
+      known_images <<- if (is.null(p)) NULL else project_images(p)
+    })
+
+    # Whenever the user changes tab, pick up readings saved by other people
+    # (e.g. in a shared folder) and images added to (or removed from) images/.
     shiny::observeEvent(input$main, {
       ctx$status_rev <- (ctx$status_rev %||% 0) + 1
+      p <- ctx$project
+      if (is.null(p)) return()
+      imgs <- project_images(p)
+      if (identical(imgs, known_images)) return()
+      added <- setdiff(imgs, known_images)
+      removed <- setdiff(known_images, imgs)
+      known_images <<- imgs
+      ctx$images_rev <- (ctx$images_rev %||% 0) + 1
+      msg <- c(
+        if (length(added)) sprintf("%d new image%s found", length(added),
+                                   if (length(added) == 1) "" else "s"),
+        if (length(removed)) sprintf("%d image%s no longer in images/", length(removed),
+                                     if (length(removed) == 1) "" else "s")
+      )
+      if (length(added)) msg <- c(msg, "link new images on the Link tab")
+      shiny::showNotification(paste0(paste(msg, collapse = "; "), "."), duration = 6)
     }, ignoreInit = TRUE)
 
     shiny::observeEvent(input$quit, {

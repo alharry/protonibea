@@ -581,9 +581,11 @@ mod_annotate_server <- function(id, ctx, nav) {
       lk <- link()
       if (is.null(lk)) return(NULL)
       f <- fish()
-      show <- c("species", "length_mm", "length_type", "sex", "capture_date", "location")
-      vals <- if (is.null(f)) list() else as.list(f[, intersect(show, names(f)), drop = FALSE])
-      vals <- vals[!vapply(vals, function(v) is.na(v) || !nzchar(as.character(v)), logical(1))]
+      # Every metadata column that has a value, except repeats of the fish ID.
+      vals <- if (is.null(f)) list() else as.list(f[, setdiff(names(f), "fish_id"), drop = FALSE])
+      vals <- vals[!vapply(vals, function(v) {
+        is.na(v) || !nzchar(as.character(v)) || identical(as.character(v), lk$fish_id)
+      }, logical(1))]
       htmltools::div(
         class = "pn-fish mb-2",
         htmltools::div(

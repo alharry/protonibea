@@ -47,11 +47,19 @@ my-project/
 One row per fish. `fish_id` is required and must be unique. Recommended
 columns: `species`, `length_mm`, `length_type` (e.g. FL, TL), `sex`,
 `capture_date`, `location`. Any other columns are kept and carried into
-exports.
+exports. Other common names for the key fields are recognised for display
+(fish lookup labels, fish details, image captions; see `fish_key_fields()`):
+species from `scientific_name`, `species_long` or `common_name`; length from
+`TL`, `FL` or `SL` (mm); date from `date` or `start_date`. This lets exports
+from other databases be used as they are.
 
 **A fish must exist in the metadata before its otoliths can be aged.** The
-app treats `metadata.csv` as read-only: it is maintained outside the app
+app never edits fish records: `metadata.csv` is maintained outside the app
 (for example exported from the master database) and re-read with Reload.
+**Import metadata** on the Link tab replaces it with a chosen CSV, after
+checking it (a `fish_id` column with unique values) and showing what would
+change, including linked images whose fish is missing from the new file. The
+previous file is kept in `metadata_backups/`.
 
 ### Linking images to fish (the Link tab)
 

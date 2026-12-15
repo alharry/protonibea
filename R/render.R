@@ -89,13 +89,13 @@ render_annotated <- function(r, image_path, file = NULL, fish = NULL, caption = 
 }
 
 caption_strip <- function(r, fish, width) {
-  fish <- if (is.null(fish)) list() else as.list(fish)
+  key <- if (is.null(fish) || !NROW(fish)) list() else as.list(fish_key_fields(as.data.frame(fish))[1, ])
   val <- function(x) if (is.null(x) || !length(x) || is.na(x[[1]]) || !nzchar(x[[1]])) NULL else x[[1]]
   part <- function(name, x) if (is.null(val(x))) NULL else paste0(name, ": ", val(x))
   edge <- val(r$edge_type)
   line1 <- paste(c(
-    part("Fish", r$fish_id), val(fish$species),
-    if (!is.null(val(fish$length_mm))) paste0(val(fish$length_mm), " mm ", val(fish$length_type) %||% ""),
+    part("Fish", r$fish_id), val(key$species), val(key$length),
+    part("Caught", key$date),
     part("Otolith", r$otolith), part("Preparation", r$preparation)
   ), collapse = "   |   ")
   line2 <- paste(c(
@@ -109,7 +109,9 @@ caption_strip <- function(r, fish, width) {
     part("Date", substr(r$modified %||% "", 1, 10)),
     paste0("Image: ", r$image)
   ), collapse = "   |   ")
-  size <- max(12, round(width / 60))
+  # Shrink the text if needed so the longer line fits the image width (bold
+  # characters average about half the font size wide).
+  size <- max(10, min(round(width / 60), floor(0.95 * width / (0.52 * max(nchar(c(line1, line2)))))))
   height <- round(size * 3.6)
   strip <- magick::image_blank(width, height, "white")
   strip <- magick::image_annotate(strip, line1, size = size, color = "black",

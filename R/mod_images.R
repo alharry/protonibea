@@ -56,15 +56,22 @@ mod_images_server <- function(id, ctx) {
       ifelse(imgs %in% read_by_me(), "\u2713", "\u25cb")
     })
 
-    shiny::observe({
+    # The list is searched on the server, so large projects stay quick.
+    show_image <- function(selected) {
       imgs <- images()
-      st <- status()
-      current <- shiny::isolate(input$image)
-      sel <- if (!is.null(current) && current %in% imgs) current else if (length(imgs)) imgs[1] else NULL
       shiny::updateSelectizeInput(
-        session, "image", choices = stats::setNames(imgs, paste(st, imgs)), selected = sel,
+        session, "image", choices = stats::setNames(imgs, paste(status(), imgs)),
+        selected = selected, server = TRUE,
         options = list(placeholder = if (length(imgs)) "Choose image" else "No linked images yet")
       )
+    }
+
+    shiny::observe({
+      imgs <- images()
+      status()
+      current <- shiny::isolate(input$image)
+      show_image(if (!is.null(current) && current %in% imgs) current
+                 else if (length(imgs)) imgs[1] else character())
     })
 
     shiny::observeEvent(input$image, {
@@ -81,7 +88,7 @@ mod_images_server <- function(id, ctx) {
       for (k in seq_along(imgs)) {
         j <- ((i - 1 + delta * k) %% length(imgs)) + 1
         if (!skip || !imgs[j] %in% done) {
-          shiny::updateSelectizeInput(session, "image", selected = imgs[j])
+          show_image(imgs[j])
           return(invisible())
         }
       }

@@ -270,8 +270,9 @@ mod_project_server <- function(id, ctx, config) {
         open(target)
         shiny::showNotification(
           htmltools::tagList(
-            "Project created. Next: list your fish in ", htmltools::code("metadata.csv"),
-            ", copy images into ", htmltools::code("images/"), ", then press Reload."
+            "Project created. Next: import your fish metadata (Link tab \u2192 ",
+            htmltools::strong("Import metadata\u2026"), "), then copy images into ",
+            htmltools::code("images/"), "."
           ),
           duration = 15)
       }
@@ -517,8 +518,8 @@ welcome_ui <- function(ns) {
           step(1, "Open or create a project",
                "Click Open project\u2026 to find an existing project, or New project\u2026 to set one up."),
           step(2, "Add your fish and images, and link them",
-               "List fish in metadata.csv (a fish_id column is required), copy images ",
-               "into the images/ folder, then link each image to its fish on the Link tab."),
+               "Import your fish metadata on the Link tab (a CSV with a fish_id column), ",
+               "copy images into the images/ folder, then link each image to its fish."),
           step(3, "Choose your name and start annotating",
                "Only linked images can be annotated.")
         ),

@@ -123,3 +123,51 @@ test_that("suggest_links matches whole fish IDs and keywords", {
   expect_equal(s$preparation, c("section", "whole", "whole", "whole", "whole"))
   expect_match(s$note[4], "No fish")
 })
+
+test_that("fish_key_fields recognises different metadata column names", {
+  std <- data.frame(fish_id = c("A", "B"), species = c("P. d", NA), length_mm = c(612, NA),
+                    length_type = c("TL", NA), capture_date = c("2025-03-14", ""))
+  k <- fish_key_fields(std)
+  expect_equal(k$species, c("P. d", NA))
+  expect_equal(k$length, c("612 mm TL", NA))
+  expect_equal(k$date, c("2025-03-14", NA))
+
+  alt <- data.frame(fish_id = c("X", "Y"), scientific_name = "Protonibea diacanthus",
+                     date = c("2017-05-05", "2018-01-01"), FL = c(NA, 700), TL = c(824, 800))
+  k <- fish_key_fields(alt)
+  expect_equal(k$species, rep("Protonibea diacanthus", 2))
+  expect_equal(k$length, c("824 mm TL", "800 mm TL"))
+  expect_equal(k$date, c("2017-05-05", "2018-01-01"))
+  expect_equal(unname(fish_choices(alt)), c("X", "Y"))
+  expect_equal(names(fish_choices(alt))[1],
+               "X · Protonibea diacanthus · 824 mm TL · 2017-05-05")
+})
+
+test_that("metadata files are checked, backed up and imported", {
+  p <- open_project(example_project(tempfile()))
+  new <- tempfile(fileext = ".csv")
+  utils::write.csv(data.frame(fish_id = c("F001", "F005", ""), TL = c(600, 700, 1)), new,
+                   row.names = FALSE)
+  chk <- check_metadata_file(p, new)
+  expect_equal(chk$n_fish, 2)
+  expect_equal(chk$n_fish_before, 4)
+  expect_equal(chk$n_no_id, 1)
+  expect_equal(chk$orphaned_images, character()) # F001's images are still covered
+  expect_equal(read_metadata(p)$fish_id, c("F001", "F002", "F003", "F004")) # unchanged
+
+  link_image(p, "F002_section.jpg", "F002")
+  expect_equal(check_metadata_file(p, new)$orphaned_images, "F002_section.jpg")
+
+  res <- import_metadata(p, new)
+  expect_true(file.exists(res$backup))
+  expect_equal(nrow(utils::read.csv(res$backup)), 4)
+  expect_equal(read_metadata(p)$fish_id, c("F001", "F005"))
+
+  bad <- tempfile(fileext = ".csv")
+  utils::write.csv(data.frame(id = 1), bad, row.names = FALSE)
+  expect_error(check_metadata_file(p, bad), "fish_id")
+  utils::write.csv(data.frame(fish_id = c("A", "A")), bad, row.names = FALSE)
+  expect_error(import_metadata(p, bad), "Duplicate fish_id")
+  expect_equal(read_metadata(p)$fish_id, c("F001", "F005")) # failed import changes nothing
+  expect_error(import_metadata(p, p$metadata), "already")
+})
