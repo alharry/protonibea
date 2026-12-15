@@ -63,6 +63,14 @@ open_project <- function(path) {
   }
   root <- normalizePath(path)
   cfg <- jsonlite::fromJSON(file.path(root, "protonibea.json"))
+  # Put back any of the project's folders that have been deleted or moved,
+  # so the app and exports always have somewhere to look and write.
+  restored <- character()
+  for (d in c("images", "readings")) {
+    if (!dir.exists(file.path(root, d)) && dir.create(file.path(root, d))) {
+      restored <- c(restored, d)
+    }
+  }
   structure(list(
     root = root,
     name = cfg$name %||% basename(root),
@@ -72,7 +80,7 @@ open_project <- function(path) {
     metadata = file.path(root, "metadata.csv"),
     readers = file.path(root, "readers.csv"),
     links = file.path(root, "image_links.csv")
-  ), class = "protonibea_project")
+  ), class = "protonibea_project", restored = restored)
 }
 
 #' @export

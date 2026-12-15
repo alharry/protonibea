@@ -80,14 +80,31 @@ mod_project_server <- function(id, ctx, config) {
         NULL
       })
       if (is.null(p)) return(invisible())
+      restored <- attr(p, "restored")
+      if (length(restored)) {
+        shiny::showNotification(
+          paste0("The project's ", paste(restored, collapse = " and "),
+                 if (length(restored) == 1) " folder was" else " folders were",
+                 " missing, so an empty one was created.",
+                 if ("images" %in% restored) " Copy your images back into images/."),
+          type = "warning", duration = NULL)
+      }
 
       key <- substr(gsub("[^a-z0-9]", "", tolower(hash_string(p$root))), 1, 10)
       ctx$img_prefix <- paste0("pn-img-", key)
       ctx$cache_dir <- file.path(tempdir(), "protonibea-cache", key)
       dir.create(ctx$cache_dir, recursive = TRUE, showWarnings = FALSE)
       ctx$cache_prefix <- paste0("pn-cache-", key)
-      shiny::addResourcePath(ctx$img_prefix, p$images)
-      shiny::addResourcePath(ctx$cache_prefix, ctx$cache_dir)
+      served <- tryCatch({
+        shiny::addResourcePath(ctx$img_prefix, p$images)
+        shiny::addResourcePath(ctx$cache_prefix, ctx$cache_dir)
+        TRUE
+      }, error = function(e) {
+        shiny::showNotification(paste("Could not open the project's images folder:",
+                                      conditionMessage(e)), type = "error", duration = NULL)
+        FALSE
+      })
+      if (!served) return(invisible())
       load_tables(p)
       ctx$image <- NULL
       ctx$project <- p

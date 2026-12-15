@@ -171,3 +171,12 @@ test_that("metadata files are checked, backed up and imported", {
   expect_equal(read_metadata(p)$fish_id, c("F001", "F005")) # failed import changes nothing
   expect_error(import_metadata(p, p$metadata), "already")
 })
+
+test_that("open_project puts back missing project folders", {
+  p <- create_project(file.path(tempfile(), "gone"))
+  unlink(p$images, recursive = TRUE)
+  q <- open_project(p$root)
+  expect_true(dir.exists(q$images))
+  expect_equal(attr(q, "restored"), "images")
+  expect_length(attr(open_project(p$root), "restored"), 0)
+})
