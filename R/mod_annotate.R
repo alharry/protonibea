@@ -1,9 +1,8 @@
 # Annotation: image viewer, tools, profile and reading form.
 
+# The scale bar and core come from the image's measurement (Measure tab).
 mode_choices <- c(
   "Pan" = "pan",
-  "Scale bar" = "scale",
-  "Core" = "core",
   "Transect" = "transect",
   "Annulus" = "annulus",
   "Check" = "check"
@@ -39,19 +38,18 @@ viewer_dependency <- function() {
   )
 }
 
-viewer_output <- function(id, mode_input = NULL) {
+viewer_output <- function(id, mode_input = NULL, modes = NULL,
+                          help = paste("Scroll to zoom \u00b7 drag to pan \u00b7 Enter or double-click",
+                                       "ends a transect \u00b7 right-click removes")) {
   htmltools::tagList(
     viewer_dependency(),
     htmltools::div(
-      id = id, class = "pn-viewer", `data-mode` = "pan", `data-mode-input` = mode_input, tabindex = "0",
+      id = id, class = "pn-viewer", `data-mode` = "pan", `data-mode-input` = mode_input,
+      `data-modes` = if (length(modes)) paste(modes, collapse = " "), tabindex = "0",
       htmltools::tags$canvas(class = "pn-image"),
       htmltools::tags$canvas(class = "pn-overlay"),
       htmltools::div(class = "pn-info", "No image loaded"),
-      htmltools::div(
-        class = "pn-help",
-        paste("Scroll to zoom \u00b7 drag to pan \u00b7 Enter or double-click ends a transect",
-              "\u00b7 right-click removes")
-      )
+      htmltools::div(class = "pn-help", help)
     )
   )
 }
@@ -93,15 +91,16 @@ mod_annotate_ui <- function(id) {
                             class = "btn-sm", title = "Fit image (f)"),
         shiny::actionButton(ns("clear"), NULL, icon = shiny::icon("trash"),
                             class = "btn-sm btn-outline-danger",
-                            title = "Clear core, transects and marks (undo with z)")
+                            title = "Clear your transects and marks (undo with z)")
       )
     ),
-    bslib::card_body(padding = 0, viewer_output(ns("viewer"), mode_input = ns("mode"))),
+    bslib::card_body(padding = 0, viewer_output(ns("viewer"), mode_input = ns("mode"),
+                                                modes = unname(mode_choices))),
     bslib::card_footer(
       class = "pn-legend",
       htmltools::HTML(paste0(
         '<span><i style="background:#ff3b30"></i>core</span>',
-        '<span><i style="background:#00c7ff"></i>transect (\u2605 primary)</span>',
+        '<span><i style="background:#00c7ff"></i>transect (R = reference radius, \u2605 primary)</span>',
         '<span><i style="background:#ffd60a"></i>annulus</span>',
         '<span><i style="background:#ff6ad5;border-radius:0"></i>check</span>',
         '<span><i style="background:#34c759"></i>scale bar</span>'
@@ -135,8 +134,6 @@ mod_annotate_ui <- function(id) {
       shiny::textAreaInput(ns("comments"), "Comments", rows = 2, resize = "vertical"),
       htmltools::hr(class = "my-2"),
       htmltools::h6("Calibration"),
-      shiny::numericInput(ns("scale_mm"), "Scale bar length (mm)", value = 1, min = 0,
-                          step = 0.1),
       htmltools::div(class = "pn-status mb-2", shiny::uiOutput(ns("calibration"))),
       htmltools::hr(class = "my-2"),
       htmltools::h6("Transects"),
@@ -176,7 +173,6 @@ mod_annotate_server <- function(id, ctx, nav) {
     reading <- shiny::reactiveVal(NULL)
     history <- shiny::reactiveVal(list())
     active <- shiny::reactiveVal(NULL) # transect being drawn
-    last_scale_mm <- shiny::reactiveVal(1)
     saved_at <- shiny::reactiveVal(NULL)
 
     link <- shiny::reactive({
@@ -203,8 +199,18 @@ mod_annotate_server <- function(id, ctx, nav) {
       if (is.null(ctx$image)) return("Choose an image first.")
       if (is.null(ctx$reader)) return("Choose your name in the Reader list first.")
       if (is.null(link())) return("This image isn't linked to a fish. Link it on the Link tab.")
+      probs <- measurement_problems(measurement(), ctx$measurement_types)
+      if (length(probs)) {
+        return(paste0("Measure this image first on the Measure tab (still needed: ",
+                      paste(probs, collapse = ", "), ")."))
+      }
       NULL
     }
+
+    measurement <- shiny::reactive({
+      if (is.null(ctx$image)) return(NULL)
+      ctx$measurements[[ctx$image]]
+    })
 
     reading_file <- function(r) {
       file.path(ctx$project$readings,
@@ -280,12 +286,20 @@ mod_annotate_server <- function(id, ctx, nav) {
         r <- new_reading(ctx$image, ctx$reader,
                          fish_id = lk$fish_id %||% NA_character_,
                          otolith = lk$otolith %||% NA_character_,
-                         preparation = lk$preparation %||% NA_character_,
-                         scale_mm = last_scale_mm())
+                         preparation = lk$preparation %||% NA_character_)
       }
+      r <- apply_measurement(r, shiny::isolate(measurement()), shiny::isolate(ctx$measurement_types))
       reading(r)
       load_form(r)
     }, ignoreNULL = FALSE)
+
+    # The image's scale, core or reference radius changed on the Measure tab.
+    shiny::observeEvent(measurement(), {
+      r <- reading()
+      if (is.null(r)) return()
+      new <- apply_measurement(r, measurement(), ctx$measurement_types)
+      if (!identical(new, r)) commit(new, undoable = FALSE)
+    })
 
     # Keep the reading's fish details in step with the image link.
     shiny::observeEvent(link(), {
@@ -307,9 +321,6 @@ mod_annotate_server <- function(id, ctx, nav) {
       shiny::updateSelectInput(session, "readability",
                                selected = as.character(r$readability %|NA|% ""))
       shiny::updateTextAreaInput(session, "comments", value = r$comments %||% "")
-      if (!is.null(r)) {
-        shiny::updateNumericInput(session, "scale_mm", value = r$scale$length_mm)
-      }
     }
 
     # Derived form values.
@@ -355,14 +366,6 @@ mod_annotate_server <- function(id, ctx, nav) {
       r$comments <- comments_d() %||% ""
       r
     }))
-    shiny::observeEvent(input$scale_mm, ignoreInit = TRUE, {
-      v <- suppressWarnings(as.numeric(input$scale_mm))
-      if (length(v) == 1 && is.finite(v) && v > 0) last_scale_mm(v)
-      edit_field(function(r) {
-        if (identical(r$scale$length_mm, v)) return(r)
-        set_scale_length(r, v)
-      })
-    })
 
     # Viewer interaction ------------------------------------------------------------
     shiny::observeEvent(input$viewer_click, {
@@ -375,15 +378,11 @@ mod_annotate_server <- function(id, ctx, nav) {
       tol <- cl$tol %||% 10
       new <- r
       if (identical(cl$action, "remove")) {
-        new <- remove_nearest(r, x, y, tol)
+        new <- remove_nearest(r, x, y, tol, keep = c("core", "scale"))
         if (!is.null(active()) && !active() %in% transect_ids(new)) active(NULL)
       } else {
         mode <- cl$mode %||% input$mode
-        if (mode == "scale") {
-          new <- add_scale_point(r, x, y)
-        } else if (mode == "core") {
-          new <- set_core(r, x, y)
-        } else if (mode == "transect") {
+        if (mode == "transect") {
           if (!nrow(r$core)) return(notify("Place the core first: transects start at the core."))
           id <- active()
           if (!is.null(id) && id %in% transect_ids(r)) {
@@ -460,8 +459,9 @@ mod_annotate_server <- function(id, ctx, nav) {
       r <- reading()
       if (is.null(r)) return()
       active(NULL)
-      commit(clear_marks(r))
-      notify("Cleared. Press z or the undo button to restore.", "message")
+      commit(clear_marks(r, keep_measured = TRUE))
+      notify("Cleared your transects and marks. Press z or the undo button to restore.",
+             "message")
     })
 
     shiny::observe({
@@ -525,8 +525,13 @@ mod_annotate_server <- function(id, ctx, nav) {
       r <- reading()
       id <- input$transect_sel
       if (is.null(r) || !id %in% transect_ids(r)) return()
+      new <- tryCatch(remove_transect(r, id), error = function(e) {
+        notify(conditionMessage(e))
+        NULL
+      })
+      if (is.null(new)) return()
       if (identical(active(), id)) active(NULL)
-      commit(remove_transect(r, id))
+      commit(new)
     })
 
     # Profile ---------------------------------------------------------------------
@@ -609,7 +614,7 @@ mod_annotate_server <- function(id, ctx, nav) {
 
     output$age_info <- shiny::renderText({
       r <- reading()
-      if (is.null(r) || !length(r$transects)) return("Mark the core and a transect to start.")
+      if (is.null(r) || !length(r$transects)) return("Mark annuli along a transect.")
       tt <- transect_table(r)
       parts <- paste0(tt$transect, ": ", tt$n_annuli, " annuli",
                       ifelse(tt$primary, " (primary)", ""))
@@ -620,14 +625,15 @@ mod_annotate_server <- function(id, ctx, nav) {
       r <- reading()
       if (is.null(r)) return(NULL)
       ppm <- px_per_mm(r)
-      n <- nrow(r$scale$points)
-      if (is.na(ppm)) {
-        htmltools::span(class = "text-danger",
-          if (n == 1) "Click the other end of the scale bar." else
-            "Not calibrated: use the Scale bar tool to click both ends of the scale bar.")
-      } else {
-        sprintf("Calibrated: %.1f px per mm", ppm)
-      }
+      htmltools::tagList(
+        if (is.na(ppm)) "Not calibrated." else sprintf("%.1f px per mm", ppm),
+        " Scale bar, core and reference radius come from the ",
+        shiny::actionLink(ns("to_measure"), "Measure tab"), "."
+      )
+    })
+    shiny::observeEvent(input$to_measure, {
+      ctx$measure_image <- ctx$image
+      bslib::nav_select("main", "measure", session = session$rootScope())
     })
 
     output$increments <- shiny::renderTable({

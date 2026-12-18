@@ -15,7 +15,9 @@
     annulus: '#ffd60a',
     check: '#ff6ad5',
     scale: '#34c759',
-    outline: 'rgba(0, 0, 0, 0.75)'
+    outline: 'rgba(0, 0, 0, 0.75)',
+    measure: '#ff9f0a',
+    reference: '#00c7ff'
   };
 
   class OtolithViewer {
@@ -34,7 +36,10 @@
       this.ty = 0;
       this.w = 1;
       this.h = 1;
-      this.marks = { core: null, transects: [], marks: [], scale: { points: [], label: '' } };
+      this.marks = { core: null, transects: [], marks: [], lines: [], scale: { points: [], label: '' } };
+      // Tools this viewer offers (data-modes="pan scale core ..."); keys for
+      // other tools are ignored.
+      this.modes = (el.dataset.modes || '').split(/\s+/).filter(Boolean);
       this.mode = 'pan';
       this.modeInput = el.dataset.modeInput || null;
       this.drag = null;
@@ -177,6 +182,22 @@
         }
       });
 
+      // Measurement lines
+      m.lines.forEach((l) => {
+        const pts = l.points.map(S);
+        const color = l.reference ? COLORS.reference : COLORS.measure;
+        const width = l.active ? 3 : 2;
+        for (let i = 1; i < pts.length; i++) this.line(c, pts[i - 1], pts[i], color, width);
+        pts.forEach((p, i) => { if (!(l.kind === 'radius' && i === 0)) this.dot(c, p, color, 4); });
+        if (pts.length >= 2 && l.label) {
+          const e = pts[pts.length - 1];
+          this.label(c, l.label, { x: e.x + 9, y: e.y - 8 }, color);
+        }
+        if (l.active && this.mode === 'measure' && this.cursor && !this.drag && pts.length &&
+            (l.kind === 'path' || (l.kind === 'line' && pts.length === 1))) {
+          this.line(c, pts[pts.length - 1], this.cursor, 'rgba(255, 159, 10, 0.6)', 1, [3, 3]);
+        }
+      });
       // Marks
       m.marks.forEach((k) => {
         const s = S(k);
@@ -244,6 +265,7 @@
         core: pt(m.core),
         transects: arr(m.transects).map((t) => Object.assign({}, t, { points: arr(t.points) })),
         marks: arr(m.marks),
+        lines: arr(m.lines).map((l) => Object.assign({}, l, { points: arr(l.points) })),
         scale: { points: arr(scale.points), label: scale.label || '' }
       };
       this.drawOverlay();
@@ -336,7 +358,7 @@
       el.addEventListener('mousemove', (e) => {
         this.cursor = this.pos(e);
         this.updateInfo();
-        if (this.mode === 'transect') this.drawOverlay();
+        if (this.mode === 'transect' || this.mode === 'measure') this.drawOverlay();
       });
       el.addEventListener('mouseleave', () => {
         this.cursor = null;
@@ -373,16 +395,20 @@
     // Let focused buttons and radios handle their own activation and arrows.
     if (t && (t.tagName === 'BUTTON' || t.tagName === 'A') && (e.key === 'Enter' || e.key === ' ')) return;
     if (t && t.type === 'radio' && e.key.startsWith('Arrow')) return;
-    const ids = Object.keys(viewers);
-    if (!ids.length) return;
-    const v = viewers[ids[0]];
+    // Shortcuts go to the viewer on the tab being shown.
+    const v = Object.values(viewers).find((w) => w.el.offsetParent !== null);
+    if (!v) return;
     const mod = e.ctrlKey || e.metaKey;
     if (mod && e.key.toLowerCase() !== 'z') return;
     if (e.altKey) return;
 
-    const MODE_KEYS = { p: 'pan', s: 'scale', c: 'core', t: 'transect', a: 'annulus', k: 'check' };
-    if (!mod && MODE_KEYS[e.key]) { v.selectMode(MODE_KEYS[e.key]); return; }
-    if (!mod && e.key === 'n') v.selectMode('transect');
+    const MODE_KEYS = { p: 'pan', s: 'scale', c: 'core', t: 'transect', a: 'annulus', k: 'check',
+                        m: 'measure' };
+    const allowed = (mode) => !v.modes.length || v.modes.includes(mode);
+    if (!mod && MODE_KEYS[e.key] && allowed(MODE_KEYS[e.key])) {
+      v.selectMode(MODE_KEYS[e.key]); return;
+    }
+    if (!mod && e.key === 'n' && allowed('transect')) v.selectMode('transect');
     // Finishing a transect moves straight on to marking annuli.
     if (!mod && (e.key === 'Enter' || e.key === 'Escape') && v.mode === 'transect') {
       v.selectMode('annulus');

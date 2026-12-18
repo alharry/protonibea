@@ -82,3 +82,19 @@ write.csv(data.frame(
 
 writeLines('{\n  "name": "Example project",\n  "schema_version": 1\n}',
            file.path(out, "protonibea.json"))
+
+# Measurements: the project's list and one measured image, so the example can
+# be annotated straight away. Needs the package loaded (devtools::load_all()).
+p <- list(root = out)
+protonibea::write_measurement_types(p, protonibea::starter_measurement_types("sectioned"))
+m <- protonibea::new_measurement("F001_section.jpg", fish_id = "F001", otolith = "left",
+                                 preparation = "section")
+m <- protonibea::add_scale_point(m, 970, 940)
+m <- protonibea::add_scale_point(m, 1320, 940)
+m <- protonibea::set_scale_length(m, 1)
+m <- protonibea::measure_core(m, 658, 500)
+m <- protonibea::measure_point(m, "ventral_radius", "radius", 1236, 500)
+m <- protonibea::set_measurement_value(m, "otolith_weight", 0.412)
+m$measured_by <- "R1"
+m$computer_user <- NA_character_
+protonibea::save_measurement(m, file.path(out, "measurements"))

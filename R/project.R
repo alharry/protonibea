@@ -18,7 +18,7 @@ preparation_choices <- c("whole", "section", "other")
 #' @export
 create_project <- function(path, name = basename(normalizePath(path, mustWork = FALSE))) {
   dir.create(path, recursive = TRUE, showWarnings = FALSE)
-  for (d in c("images", "readings", "exports")) {
+  for (d in c("images", "readings", "measurements", "exports")) {
     dir.create(file.path(path, d), showWarnings = FALSE)
   }
   write_if_missing <- function(df, file) {
@@ -71,11 +71,14 @@ open_project <- function(path) {
       restored <- c(restored, d)
     }
   }
+  # Projects made before the Measure tab have no measurements folder yet.
+  dir.create(file.path(root, "measurements"), showWarnings = FALSE)
   structure(list(
     root = root,
     name = cfg$name %||% basename(root),
     images = file.path(root, "images"),
     readings = file.path(root, "readings"),
+    measurements = file.path(root, "measurements"),
     exports = file.path(root, "exports"),
     metadata = file.path(root, "metadata.csv"),
     readers = file.path(root, "readers.csv"),

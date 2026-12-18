@@ -1,7 +1,16 @@
-# Image list and navigation (sidebar).
+# Image list and navigation (sidebar), used by the Measure and Annotate tabs.
 
-mod_images_ui <- function(id) {
+images_text <- list(
+  annotate = list(skip = "Skip images I have read", legend = "\u2713 read by you \u00b7 \u25cb not read yet",
+                  done = "read by you", all_done = "You have read every image."),
+  measure = list(skip = "Skip measured images",
+                 legend = "\u2713 measured \u00b7 \u25cb not finished",
+                 done = "measured", all_done = "Every image is measured.")
+)
+
+mod_images_ui <- function(id, kind = "annotate") {
   ns <- shiny::NS(id)
+  txt <- images_text[[kind]]
   htmltools::tagList(
     shiny::uiOutput(ns("context")),
     shiny::selectizeInput(ns("image"), NULL, choices = NULL, width = "100%",
@@ -13,15 +22,19 @@ mod_images_ui <- function(id) {
       shiny::actionButton(ns("next_"), "Next", icon = shiny::icon("arrow-right"),
                           class = "btn-sm w-100")
     ),
-    shiny::checkboxInput(ns("todo_only"), "Skip images I have read", FALSE),
+    shiny::checkboxInput(ns("todo_only"), txt$skip, FALSE),
     htmltools::div(class = "pn-status", shiny::textOutput(ns("progress"))),
-    htmltools::div(class = "pn-status small mt-1", "\u2713 read by you \u00b7 \u25cb not read yet"),
+    htmltools::div(class = "pn-status small mt-1", txt$legend),
     shiny::uiOutput(ns("unlinked"))
   )
 }
 
-mod_images_server <- function(id, ctx) {
+# kind = "annotate": images linked to a fish and measured; the choice sets
+# ctx$image. kind = "measure": images linked to a fish; sets ctx$measure_image.
+mod_images_server <- function(id, ctx, kind = "annotate") {
   shiny::moduleServer(id, function(input, output, session) {
+    txt <- images_text[[kind]]
+    target <- if (kind == "annotate") "image" else "measure_image"
 
     all_images <- shiny::reactive({
       ctx$images_rev
@@ -29,14 +42,33 @@ mod_images_server <- function(id, ctx) {
       if (is.null(p)) character() else project_images(p)
     })
 
-    # Only images linked to a fish in the metadata can be annotated.
-    images <- shiny::reactive({
+    # Only images linked to a fish in the metadata can be measured.
+    linked <- shiny::reactive({
       imgs <- all_images()
       lk <- ctx$links
       md <- ctx$metadata
       if (is.null(lk) || is.null(md)) return(character())
       ok <- lk$image[lk$fish_id %in% md$fish_id]
       imgs[imgs %in% ok]
+    })
+
+    measured <- shiny::reactive({
+      imgs <- linked()
+      types <- ctx$measurement_types
+      ms <- ctx$measurements %||% list()
+      imgs[vapply(imgs, function(i) measurement_ready(ms[[i]], types), logical(1))]
+    })
+
+    # Images offered in this list.
+    images <- shiny::reactive(if (kind == "annotate") measured() else linked())
+
+    # Images that are finished, for the tick marks and "skip" option.
+    done <- shiny::reactive({
+      if (kind == "annotate") return(read_by_me())
+      types <- ctx$measurement_types
+      ms <- ctx$measurements %||% list()
+      imgs <- images()
+      imgs[vapply(imgs, function(i) measurement_complete(ms[[i]], types), logical(1))]
     })
 
     read_by_me <- shiny::reactive({
@@ -53,7 +85,7 @@ mod_images_server <- function(id, ctx) {
 
     status <- shiny::reactive({
       imgs <- images()
-      ifelse(imgs %in% read_by_me(), "\u2713", "\u25cb")
+      ifelse(imgs %in% done(), "\u2713", "\u25cb")
     })
 
     # The list is searched on the server, so large projects stay quick.
@@ -62,7 +94,9 @@ mod_images_server <- function(id, ctx) {
       shiny::updateSelectizeInput(
         session, "image", choices = stats::setNames(imgs, paste(status(), imgs)),
         selected = selected, server = TRUE,
-        options = list(placeholder = if (length(imgs)) "Choose image" else "No linked images yet")
+        options = list(placeholder = if (length(imgs)) "Choose image"
+                       else if (kind == "annotate") "No measured images yet"
+                       else "No linked images yet")
       )
     }
 
@@ -74,9 +108,24 @@ mod_images_server <- function(id, ctx) {
                  else if (length(imgs)) imgs[1] else character())
     })
 
+    # Refreshing the list (e.g. a status tick changes) briefly empties the
+    # input; keep the current image then, or its undo history would be lost.
     shiny::observeEvent(input$image, {
-      ctx$image <- if (nzchar(input$image %||% "")) input$image else NULL
+      v <- input$image %||% ""
+      if (!nzchar(v)) {
+        cur <- ctx[[target]]
+        if (!is.null(cur) && cur %in% images()) return()
+        ctx[[target]] <- NULL
+        return()
+      }
+      ctx[[target]] <- v
     }, ignoreNULL = FALSE)
+
+    # Another tab chose an image (e.g. "Annotate this image" on Measure).
+    shiny::observeEvent(ctx[[target]], {
+      v <- ctx[[target]]
+      if (!identical(v, input$image) && v %in% images()) show_image(v)
+    })
 
     go <- function(delta) {
       imgs <- images()
@@ -84,15 +133,15 @@ mod_images_server <- function(id, ctx) {
       i <- match(input$image, imgs)
       if (is.na(i)) i <- 0
       skip <- isTRUE(input$todo_only)
-      done <- read_by_me()
+      finished <- done()
       for (k in seq_along(imgs)) {
         j <- ((i - 1 + delta * k) %% length(imgs)) + 1
-        if (!skip || !imgs[j] %in% done) {
+        if (!skip || !imgs[j] %in% finished) {
           show_image(imgs[j])
           return(invisible())
         }
       }
-      shiny::showNotification("You have read every image.")
+      shiny::showNotification(txt$all_done)
     }
 
     shiny::observeEvent(input$prev, go(-1))
@@ -102,19 +151,31 @@ mod_images_server <- function(id, ctx) {
       imgs <- images()
       if (!length(imgs)) return("")
       i <- match(input$image, imgs)
-      sprintf("Image %s of %d \u00b7 %d read by you",
-              if (is.na(i)) "-" else i, length(imgs), length(read_by_me()))
+      sprintf("Image %s of %d \u00b7 %d %s",
+              if (is.na(i)) "-" else i, length(imgs), length(done()), txt$done)
     })
 
     output$unlinked <- shiny::renderUI({
-      n <- length(setdiff(all_images(), images()))
-      if (!n || is.null(ctx$project)) return(NULL)
-      htmltools::div(
-        class = "alert alert-warning py-2 small mt-2 mb-0",
-        sprintf("%d image%s not linked to a fish %s hidden. ", n, if (n > 1) "s" else "",
-                if (n > 1) "are" else "is"),
-        shiny::actionLink(session$ns("to_link"), "Link them")
+      if (is.null(ctx$project)) return(NULL)
+      n <- length(setdiff(all_images(), linked()))
+      n_unmeasured <- if (kind == "annotate") length(setdiff(linked(), measured())) else 0
+      hidden <- function(n, what) sprintf("%d image%s %s %s hidden. ", n, if (n > 1) "s" else "",
+                                          what, if (n > 1) "are" else "is")
+      htmltools::tagList(
+        if (n) htmltools::div(
+          class = "alert alert-warning py-2 small mt-2 mb-0",
+          hidden(n, "not linked to a fish"),
+          shiny::actionLink(session$ns("to_link"), "Link them")
+        ),
+        if (n_unmeasured) htmltools::div(
+          class = "alert alert-info py-2 small mt-2 mb-0",
+          hidden(n_unmeasured, "not measured yet"),
+          shiny::actionLink(session$ns("to_measure"), "Measure them")
+        )
       )
+    })
+    shiny::observeEvent(input$to_measure, {
+      bslib::nav_select("main", "measure", session = session$rootScope())
     })
     shiny::observeEvent(input$to_link, {
       bslib::nav_select("main", "link", session = session$rootScope())

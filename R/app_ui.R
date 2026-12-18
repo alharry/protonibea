@@ -15,8 +15,7 @@ app_ui <- function(config) {
         "Keyboard shortcuts", icon = shiny::icon("keyboard"),
         htmltools::div(
           class = "pn-kbd small",
-          shortcut("p", "pan"), shortcut("s", "scale bar"), shortcut("c", "core"),
-          shortcut("t", "transect"), shortcut("Enter / Esc", "finish transect"),
+          shortcut("p", "pan"), shortcut("t", "transect"), shortcut("Enter / Esc", "finish transect"),
           shortcut("n", "new transect"),
           shortcut("a", "annulus"), shortcut("k", "check"),
           shortcut("z", "undo"), shortcut("f", "fit image"),
@@ -38,6 +37,8 @@ app_ui <- function(config) {
     bslib::nav_panel("Project", value = "project", icon = shiny::icon("house"),
                      mod_project_ui("project", config)),
     bslib::nav_panel("Link", value = "link", icon = shiny::icon("link"), mod_link_ui("link")),
+    bslib::nav_panel("Measure", value = "measure", icon = shiny::icon("ruler"),
+                     mod_measure_ui("measure")),
     bslib::nav_panel(
       "Annotate", value = "annotate", icon = shiny::icon("pen"),
       bslib::layout_sidebar(sidebar = sidebar, border = FALSE, fillable = FALSE,

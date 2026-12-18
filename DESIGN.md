@@ -36,7 +36,9 @@ my-project/
 ├── readers.csv          the people who read otoliths
 ├── image_links.csv      which fish and otolith each image shows
 ├── images/              otolith images (subfolders allowed)
+├── measurement_types.csv  the measurements taken in this project
 ├── readings/            one JSON file per reading
+├── measurements/        one JSON file per measured image
 └── exports/             generated tables and annotated images
 ```
 
@@ -136,11 +138,16 @@ All coordinates are image pixels, origin top-left. Marks are snapped to their
 transect and stored with their distance along it, so increment widths are
 measured along the reading axis even when the transect is curved.
 
-### Calibration
+### Calibration, core and reference radius
 
-Every image is expected to contain a scale bar. The reader clicks both ends
-and enters its length; measurements in mm require this. The last scale
-length used is offered as the default for the next image.
+These belong to the image, not the reading: they are set on the Measure tab
+(see below) and copied into every reading of the image
+(`apply_measurement()`), so readers can't disagree about calibration. The
+reference radius appears in each reading as the fixed transect `R`, which
+cannot be edited or deleted in Annotate and is the primary transect unless
+the reader chooses another. Changing the measurement updates saved readings
+(`update_reading_measurements()`). A reading file is only created once the
+reader adds something of their own.
 
 ## Outputs
 
@@ -172,6 +179,186 @@ length used is offered as the default for the next image.
 * **Precision**: APE, CV, percent agreement, age-bias plots
   (`age_precision()`, `precision_summary()`).
 
+## Measure tab (step 1 built; steps 2-4 to come)
+
+### Purpose
+
+Split work on an image into two steps:
+
+1. **Measure**: calibrate the image, mark the core, and take named
+   morphometric measurements (otolith radius along the reference axis,
+   length, width, dorsal/ventral radius, ...), plus typed values such as
+   otolith weight. No ageing knowledge needed, so junior staff can do it.
+2. **Annotate**: assign annuli. Starts from the Measure step's scale, core
+   and reference axis.
+
+Measuring every otolith first builds a picture of otolith size against fish
+size as you go. A live plot (e.g. radius vs fork length, otolith weight vs
+weight) makes calibration mistakes, wrong links and data-entry errors stand
+out straight away, which is also a good way to teach the principles behind
+ageing and back-calculation.
+
+### Sources
+
+* Qld DPI&F (2005) *Determination of the ages of fish at Northern Fisheries
+  Centre* (barramundi and Spanish mackerel). Their image-analysis macro
+  records otolith radius (focus to edge along the ageing axis), each
+  annulus's distance from the focus and its **proportional distance**
+  (distance / radius); uses per-magnification **calibration files**; weighs
+  one undamaged sagitta per fish (+/-0.001 g) to check ages against otolith
+  weight; scores readability 0-5 with written criteria; records the margin
+  (opaque/translucent) and assigns age n-1 when the margin is opaque at the
+  usual collection time; uses an **alternative ageing axis** when the usual
+  one can't be read; checks ages against length, sex, otolith weight and
+  morphometrics for outliers.
+* Ballagh et al. (2012) *Fish. Res.* 121-122: 63-72 (blue threadfin). A
+  fixed **reference axis** (core to the furthest point of the read area) is
+  measured on every otolith; where annuli are unclear along it, they are
+  measured along a separate **measurement axis** and rescaled to the
+  reference axis: `A_R = (R_A / M_A) * A_M`. Back-calculation used the
+  body-proportional hypothesis on log FL ~ log radius (geometric mean
+  regression), which fitted better than a linear FL ~ radius.
+* Francis (1990) *J. Fish Biol.* 36: 883-902: use one of the proportional
+  hypotheses (body or scale); the difference between them is a minimum
+  measure of uncertainty.
+* RFishBC (Ogle): radii digitised along a core-to-edge transect, marks
+  snapped to it, edge-is-annulus option, back-calculation models.
+
+### How the two steps fit together
+
+```
+image --- measurement (one per image): scale, core, reference axis,
+      |                                named lines, values, condition
+      '-- readings (one per reader):  annuli and checks on transects
+```
+
+* The **reference axis** is a straight line from the core to the edge
+  along the project's standard direction (e.g. ventral side of the sulcus
+  for sectioned barramundi). Its length is the otolith radius.
+* In Annotate, the reference axis is offered as the first transect, so
+  annuli can be marked straight onto it. Readers can still draw curved
+  **measurement axes** that follow the otolith's shape (the current
+  transects), or an alternative axis when the usual one is unreadable.
+* Every annulus is exported with its distance along its own axis **and**
+  standardised to the reference axis (Ballagh's ratio): the input to
+  back-calculation. Proportional distance (distance / radius) as in the Qld
+  output is exported too.
+* Scale and core belong to the image and are edited only in Measure; all
+  readings of an image use them, so readers can't disagree about
+  calibration. Existing readings keep their own scale and core until the
+  image is measured.
+
+### Measurements
+
+A project lists the measurements it uses (`measurements.csv`, editable in
+the app): name, kind, unit, description, and whether it is required. Kinds:
+
+* `radius`: core to edge, straight (the reference axis is one of these and
+  is marked as such);
+* `line`: two points (length, width, sulcus length, section height);
+* `path`: polyline (curved distances);
+* `value`: typed number (otolith weight in g, section thickness).
+
+Starter sets, chosen when setting up a project and then editable (or make
+your own):
+
+* *Sectioned* (barramundi, threadfin, bluenose salmon): ventral radius
+  (reference axis), dorsal radius, sulcus radius, section width (dorsal to
+  ventral), otolith weight.
+* *Whole*: otolith length (rostrum to postrostrum), otolith width, posterior
+  radius (reference axis), otolith weight.
+
+Outline-based measures (area, perimeter, roundness, form factor) are a later
+addition (they need the outline traced or detected).
+
+### Calibration
+
+* Every image has a scale bar: click both ends and enter its length (as
+  now). Saved per-magnification calibrations (as in the Qld protocol) are
+  not needed for now.
+* Pixels per mm are compared across images; an image whose value is far
+  from the others (or from images of similar size) is flagged, a typical
+  calibration mistake.
+
+### Measure tab layout
+
+* Left: image list (linked images), with ticks for images whose required
+  measurements are done; filter to "not measured" / "flagged".
+* Centre: the viewer with tools Scale, Core, and one button per
+  measurement; a small table of this image's values in mm with the fish's
+  length and weight beside them; otolith condition (whole/chipped/broken,
+  section through core or not, crystalline/vaterite) and comments.
+* Right or below: **plot**. Choose y (any measurement) and x (any numeric
+  fish column such as FL, TL, wgt, or later age); log scales optional;
+  colour by species, sex, otolith side or preparation. A fitted line with
+  a prediction band; points outside the band are flagged and listed.
+  Clicking a point opens that image. The current image is highlighted, so
+  a new measurement is seen against everything measured so far.
+* Data checks also include: missing scale, left vs right otoliths of the
+  same fish disagreeing, radius larger than expected for fish length.
+
+### Storage
+
+`measurements/<image>.json`, one per image: schema version, image, fish_id,
+otolith, preparation, scale (points, length, px per mm), core, lines (named
+by measurement ID: kind and points), values (named numbers), condition,
+comments, measured_by, computer_user, created, modified. One shared set per
+image; the last person to change it is `measured_by`.
+`measurements_table()` gives one row per image with a column per
+measurement (`<id>_<unit>`); it becomes `measurements.csv` in the export
+(step 3).
+
+A project is one species, so one list of measurements applies to every
+otolith in it. The list is chosen on the Measure tab from
+`measurement_catalogue()` (common sectioned, whole and any-preparation
+measurements, each with a description) plus the project's own
+(`choose_measurement_types()`).
+`measurement_types.csv` lists the project's measurements: `id`, `label`,
+`kind` (`radius`, `line`, `path`, `value`), `unit`, `required`,
+`reference` (exactly one radius), `description`. Removing a type keeps any
+values already taken in the measurement files. A project without the file
+opens the chooser with a starter set ticked (whole or sectioned, from the
+linked images' preparation).
+
+Not yet: different lists for whole and sectioned images in the same
+project (one list per project for now).
+
+### Related changes suggested by the Qld protocol
+
+* Readability: switch to the Qld scale, 0 = not rated, 1 = very low ...
+  5 = very high, with its written criteria as help text. Existing readings
+  (1 = excellent ... 5 = unreadable) are converted (new = 6 - old) by a
+  schema migration.
+* Margin rule: record edge type (done) and later derive the final age
+  from count, edge, capture date and an assumed birth date (a margin /
+  birth-date rule set per species).
+* Reading plan: two reads by a primary reader plus an independent read of a
+  random 25%, compared with APE and age-bias plots (already planned for
+  phase 2).
+
+### Decisions
+
+* One shared measurement set per image (not per person); `measured_by`
+  and timestamps record who changed it last.
+* An image must be measured (scale, core and reference radius) before it
+  can be annotated, as an image must be linked before it is measured.
+* Scale bar in every image; no saved calibrations for now.
+* Readability moves to the Qld 0-5 scale.
+
+### Build order
+
+1. Measurement data model and storage; Measure tab with scale, core,
+   reference radius, named lines and values, condition; measurement list
+   per project with starter sets; Annotate gated on measurement and using
+   the image's scale, core and reference axis; migration of existing
+   readings' scale and core.
+2. Plot panel with fitted line, prediction band and flagged points;
+   pixels-per-mm check; data checks.
+3. Exports: `measurements.csv`, annulus distances standardised to the
+   reference axis and proportional distances; readability scale switch.
+4. Later: outline morphometrics, back-calculation functions, margin and
+   birth-date age rules.
+
 ## Architecture
 
 ```
@@ -187,7 +374,9 @@ R/
 ├── settings.R       per-computer settings (last project, reader)
 ├── mod_project.R    Shiny module: Project tab (landing page: project, reader, overview)
 ├── mod_link.R       Shiny module: Link tab (link images to fish)
-├── mod_images.R     Shiny module: image list, navigation (Annotate sidebar)
+├── measurement.R    measurement data model, measurement types, persistence
+├── mod_measure.R    Shiny module: Measure tab
+├── mod_images.R     Shiny module: image list, navigation (Measure and Annotate sidebars)
 ├── mod_annotate.R   Shiny module: viewer, tools, reading form, profile
 ├── mod_data.R       Shiny module: readings table and export
 ├── app_ui.R, app_server.R, run_app.R

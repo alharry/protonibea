@@ -78,3 +78,13 @@
   display: flex; align-items: center; justify-content: center;
   background: var(--bs-primary); color: white; font-weight: 600;
 }
+
+/* Measure tab: list of measurements on the current image */
+.pn-mlist { border: 1px solid var(--bs-border-color); border-radius: 0.375rem; }
+.pn-mrow { display: flex; align-items: center; gap: 0.25rem; padding: 0.3rem 0.5rem;
+  cursor: pointer; font-size: 0.875rem; border-bottom: 1px solid var(--bs-border-color); }
+.pn-mrow:last-child { border-bottom: 0; }
+.pn-mrow:hover { background: var(--bs-tertiary-bg); }
+.pn-mrow.active { background: rgba(255, 159, 10, 0.15); box-shadow: inset 3px 0 0 #ff9f0a; }
+.pn-mrow:not(.done) .pn-mlabel { color: var(--bs-secondary-color); }
+.pn-mdel { line-height: 1; font-size: 1.1rem; text-decoration: none; }

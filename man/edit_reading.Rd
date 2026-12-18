@@ -36,9 +36,9 @@ add_mark(r, x, y, type = "annulus", transect = NULL, max_offset = Inf)
 
 add_mark_at_distance(r, transect, distance, type = "annulus")
 
-remove_nearest(r, x, y, tol = Inf)
+remove_nearest(r, x, y, tol = Inf, keep = character())
 
-clear_marks(r)
+clear_marks(r, keep_measured = FALSE)
 }
 \arguments{
 \item{r}{A reading.}
@@ -61,6 +61,13 @@ accepted.}
 \item{distance}{Distance along the transect in pixels.}
 
 \item{tol}{Largest distance at which \code{remove_nearest()} removes something.}
+
+\item{keep}{For \code{remove_nearest()}: things never removed (\code{"core"},
+\code{"scale"}), e.g. because they come from the image's measurement.
+Fixed transects (the reference radius) are never removed.}
+
+\item{keep_measured}{For \code{clear_marks()}: keep the core and the fixed
+reference transect.}
 }
 \value{
 The modified reading.

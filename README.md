@@ -3,9 +3,11 @@
 An R package and Shiny app for annotating images of fish otoliths and
 assigning ages.
 
-A reader marks the scale bar, the core, one or more reading transects
-(straight or curved) and each annulus on an image. protonibea stores every
-reading as data and produces:
+Each image is first **measured**: the scale bar, the core, the reference
+radius (core to edge) and any other morphometric measurements, such as
+otolith weight. Readers then mark each annulus along the reference radius or
+along their own transects (straight or curved). protonibea stores
+measurements and readings as data and produces:
 
 * an **annotated image** showing where the ages were assigned;
 * **tidy tables** of readings, increment measurements along each transect
@@ -137,32 +139,65 @@ Images with readings can't be unlinked; relink them instead. Fish records
 are never edited in the app: import a new file, or change `metadata.csv`
 and press **Reload**.
 
-## Reading an otolith
+## Measuring an otolith (the Measure tab)
+
+An image must be measured before it can be annotated. Measuring needs no
+ageing experience, so it is a good first job for new staff.
+
+1. A project is one species, and the same measurements are taken on every
+   otolith in it. The first time, click **Choose measurements…** and tick
+   them from a list of common otolith measurements (sectioned: ventral,
+   dorsal, sulcus, proximal and distal radius, section height and width;
+   whole: posterior and anterior radius, otolith length and width,
+   antirostrum length; any: otolith weight and thickness), or add your own
+   (radius, straight line, curved line or typed value). Choose one radius as
+   the **reference radius** and any others that are required. Change the
+   list any time with **Choose…**.
+2. **Scale bar** (`s`): click both ends of the scale bar and enter its length
+   in mm.
+3. **Core** (`c`): click the core.
+4. **Measure** (`m`): choose a measurement in the list and click on the
+   image. A radius needs one click (the edge; it runs from the core), a
+   straight line two, a curved line one per point (finish with **Enter**).
+   The next measurement not yet taken is chosen for you.
+5. Type values such as otolith weight, tick any problems with the otolith
+   (chipped, broken, section misses the core, ...) and add comments.
+
+Click a row in the measurement list to take it, or **×** to delete it from
+the image; **Clear image** deletes everything. `z` (Undo) brings deletions
+back.
+
+Once the scale bar, core and reference radius are done the image is ready
+to annotate (**Annotate this image**). Moving the core or the radius later
+updates every reading of the image. Images that already had readings start
+from the first reading's scale bar and core, so only the radius is needed.
+
+## Reading an otolith (the Annotate tab)
 
 1. On the Project tab, choose your name in **Reader** (or **Add reader**), then
    **Start annotating**.
-2. Choose an image. To change which fish it belongs to, click **change** next
-   to the fish details (this opens the Link tab).
-3. **Scale bar** (`s`): click both ends of the scale bar and enter its length
-   in mm.
-4. **Core** (`c`): click the core.
-5. **Transect** (`t`): click along the reading axis from the core out to the
-   edge. Add bends for a curved axis. The last point is the otolith edge.
-   End the transect with **Enter**, **Esc**, **Finish transect**, or by
-   double-clicking the edge point; the tool then switches to Annulus.
-   **New transect** (`n`) starts another one; the primary transect (★) gives
-   the age.
-6. **Annulus** (`a`) / **Check** (`k`): click on or near the transect. Marks
+2. Choose an image (only measured images are listed). To change which fish it
+   belongs to, click **change** next to the fish details (this opens the Link
+   tab).
+3. The scale bar, core and reference radius (transect **R**) come from the
+   Measure tab. R is the primary transect (★) unless you choose another.
+4. **Annulus** (`a`) / **Check** (`k`): click on or near a transect. Marks
    snap to the transect. You can also click the intensity profile below the
    image.
-7. Record edge type, readability and comments. Everything saves
+5. Where the annuli are clearer elsewhere, draw your own **Transect** (`t`)
+   from the core out to the edge, with bends for a curved axis. End it with
+   **Enter**, **Esc**, **Finish transect**, or by double-clicking the edge
+   point; the tool then switches to Annulus. **New transect** (`n`) starts
+   another one; **Make primary** chooses the one that gives the age.
+6. Record edge type, readability and comments. Everything saves
    automatically.
 
 When you are done, click **Quit** (top right). This saves anything pending
 and stops the app; closing the browser tab alone leaves R running it.
 
 Scroll to zoom, drag to pan, `f` to fit. Right-click (or shift-click) removes
-the nearest mark, transect point or scale point; `z` undoes.
+the nearest mark or transect point (on Measure: the nearest measurement
+point, core or scale point); `z` undoes.
 
 ## Exports
 

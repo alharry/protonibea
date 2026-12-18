@@ -71,6 +71,12 @@ mod_project_server <- function(id, ctx, config) {
       })
       ctx$readers <- read_readers(p)
       ctx$links <- read_links(p)
+      ctx$measurement_types <- tryCatch(read_measurement_types(p), error = function(e) {
+        shiny::showNotification(paste("measurement_types.csv:", conditionMessage(e)),
+                                type = "error", duration = NULL)
+        NULL
+      })
+      ctx$measurements <- refresh_measurements(p$measurements)
     }
 
     open <- function(path) shiny::isolate({

@@ -4,11 +4,13 @@ app_server <- function(config) {
       project = NULL, metadata = NULL, readers = NULL,
       links = read_links(list(links = "")), # empty table until a project opens
       reader = NULL, image = NULL, link_focus = NULL,
+      measure_image = NULL, measurement_types = NULL, measurements = list(),
       img_prefix = NULL, cache_prefix = NULL, cache_dir = NULL,
       images_rev = 0, status_rev = 0, readings_rev = 0
     )
     mod_project_server("project", ctx, config)
     mod_link_server("link", ctx)
+    mod_measure_server("measure", ctx)
     nav <- mod_images_server("images", ctx)
     annotate <- mod_annotate_server("annotate", ctx, nav)
     mod_data_server("data", ctx)
@@ -26,6 +28,9 @@ app_server <- function(config) {
       ctx$status_rev <- (ctx$status_rev %||% 0) + 1
       p <- ctx$project
       if (is.null(p)) return()
+      # Measurements saved by other people in a shared folder.
+      ms <- refresh_measurements(p$measurements, ctx$measurements)
+      if (!identical(ms, ctx$measurements)) ctx$measurements <- ms
       imgs <- project_images(p)
       if (identical(imgs, known_images)) return()
       added <- setdiff(imgs, known_images)

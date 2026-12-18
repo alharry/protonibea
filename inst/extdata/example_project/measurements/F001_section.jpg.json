@@ -1,0 +1,52 @@
+{
+  "schema_version": 1,
+  "image": "F001_section.jpg",
+  "fish_id": "F001",
+  "otolith": "left",
+  "preparation": "section",
+  "scale": {
+    "points": [
+      {
+        "x": 970,
+        "y": 940
+      },
+      {
+        "x": 1320,
+        "y": 940
+      }
+    ],
+    "length_mm": 1,
+    "px_per_mm": 350
+  },
+  "core": [
+    {
+      "x": 658,
+      "y": 500
+    }
+  ],
+  "lines": {
+    "ventral_radius": {
+      "kind": "radius",
+      "points": [
+        {
+          "x": 658,
+          "y": 500
+        },
+        {
+          "x": 1236,
+          "y": 500
+        }
+      ]
+    }
+  },
+  "values": {
+    "otolith_weight": 0.412
+  },
+  "condition": [],
+  "comments": "",
+  "measured_by": "R1",
+  "computer_user": null,
+  "created": "2026-12-16T20:15:31+0800",
+  "modified": "2026-12-16T20:15:31+0800",
+  "app_version": "0.1.0"
+}

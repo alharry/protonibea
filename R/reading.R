@@ -87,6 +87,11 @@ new_reading <- function(image, reader, fish_id = NA_character_, otolith = NA_cha
 #'   accepted.
 #' @param distance Distance along the transect in pixels.
 #' @param tol Largest distance at which `remove_nearest()` removes something.
+#' @param keep For `remove_nearest()`: things never removed (`"core"`,
+#'   `"scale"`), e.g. because they come from the image's measurement.
+#'   Fixed transects (the reference radius) are never removed.
+#' @param keep_measured For `clear_marks()`: keep the core and the fixed
+#'   reference transect.
 #' @return The modified reading.
 #' @name edit_reading
 NULL
@@ -145,7 +150,7 @@ new_transect <- function(r, label = "") {
   ids <- transect_ids(r)
   n <- suppressWarnings(as.integer(sub("^T", "", ids)))
   id <- paste0("T", max(c(0L, n), na.rm = TRUE) + 1L)
-  r$transects[[id]] <- list(id = id, label = label, points = r$core)
+  r$transects[[id]] <- list(id = id, label = label, points = r$core, fixed = FALSE)
   if (is.na(r$primary_transect)) r$primary_transect <- id
   r
 }
@@ -161,6 +166,10 @@ add_transect_point <- function(r, id, x, y) {
 #' @rdname edit_reading
 #' @export
 remove_transect <- function(r, id) {
+  if (isTRUE(r$transects[[id]]$fixed)) {
+    stop("Transect ", id, " is the reference radius; change it on the Measure tab.",
+         call. = FALSE)
+  }
   r$transects[[id]] <- NULL
   if (length(r$transects) == 0) r$transects <- list()
   r$marks <- r$marks[r$marks$transect != id, , drop = FALSE]
@@ -237,7 +246,7 @@ add_mark_at_distance <- function(r, transect, distance, type = "annulus") {
 
 #' @rdname edit_reading
 #' @export
-remove_nearest <- function(r, x, y, tol = Inf) {
+remove_nearest <- function(r, x, y, tol = Inf, keep = character()) {
   cand <- list()
   dist <- function(px, py) sqrt((px - x)^2 + (py - y)^2)
   add <- function(kind, d, ...) {
@@ -250,14 +259,14 @@ remove_nearest <- function(r, x, y, tol = Inf) {
   add("mark", dist(r$marks$x, r$marks$y))
   for (id in transect_ids(r)) {
     p <- r$transects[[id]]$points
-    if (nrow(p) >= 2) {
+    if (nrow(p) >= 2 && !isTRUE(r$transects[[id]]$fixed)) {
       d <- dist(p$x, p$y)
       d[1] <- Inf # the first vertex is the core
       add("vertex", d, id = id)
     }
   }
-  add("core", dist(r$core$x, r$core$y))
-  add("scale", dist(r$scale$points$x, r$scale$points$y))
+  if (!"core" %in% keep) add("core", dist(r$core$x, r$core$y))
+  if (!"scale" %in% keep) add("scale", dist(r$scale$points$x, r$scale$points$y))
   if (!length(cand)) return(r)
   best <- cand[[which.min(vapply(cand, `[[`, numeric(1), "d"))]]
   if (!is.finite(best$d) || best$d > tol) return(r)
@@ -290,10 +299,17 @@ remove_nearest <- function(r, x, y, tol = Inf) {
 
 #' @rdname edit_reading
 #' @export
-clear_marks <- function(r) {
-  r$core <- empty_points()
-  r$transects <- list()
-  r$primary_transect <- NA_character_
+clear_marks <- function(r, keep_measured = FALSE) {
+  if (keep_measured) {
+    # Keep what comes from the image's measurement: core and fixed transects.
+    fixed <- Filter(function(t) isTRUE(t$fixed), r$transects)
+    r$transects <- if (length(fixed)) fixed else list()
+    r$primary_transect <- if (length(fixed)) names(fixed)[1] else NA_character_
+  } else {
+    r$core <- empty_points()
+    r$transects <- list()
+    r$primary_transect <- NA_character_
+  }
   r$marks <- empty_marks()
   r
 }
@@ -400,14 +416,19 @@ transect_table <- function(r) {
 #' @export
 reading_age <- function(r) {
   if (isTRUE(r$age_override)) return(as.integer(r$age))
-  if (nrow(r$core) == 0 && !length(r$transects)) return(NA_integer_)
+  if (!has_content(r)) return(NA_integer_)
   if (is.na(r$primary_transect)) return(0L)
   as.integer(sum(r$marks$transect == r$primary_transect & r$marks$type == "annulus"))
 }
 
+# Has the reader done anything? The scale, core and reference radius copied
+# from the image's measurement don't count, so opening an image doesn't
+# create a reading.
 has_content <- function(r) {
-  nrow(r$core) > 0 || length(r$transects) > 0 || nrow(r$marks) > 0 ||
-    nrow(r$scale$points) > 0 || isTRUE(r$age_override) ||
+  own <- Filter(function(t) !isTRUE(t$fixed), r$transects)
+  measured <- any(vapply(r$transects, function(t) isTRUE(t$fixed), logical(1)))
+  length(own) > 0 || nrow(r$marks) > 0 || isTRUE(r$age_override) ||
+    (!measured && (nrow(r$core) > 0 || nrow(r$scale$points) > 0)) ||
     !is.na(r$edge_type) || !is.na(r$readability) || nzchar(r$comments)
 }
 
@@ -482,7 +503,7 @@ save_reading <- function(r, dir) {
   r$modified <- now
   out <- r
   out$transects <- unname(lapply(r$transects, function(t) {
-    list(id = t$id, label = t$label %||% "", points = t$points)
+    list(id = t$id, label = t$label %||% "", points = t$points, fixed = isTRUE(t$fixed))
   }))
   out$final_age <- reading_age(r)
   out$app_version <- as.character(utils::packageVersion("protonibea"))
@@ -572,7 +593,8 @@ as_reading <- function(x) {
   for (t in x$transects %||% list()) {
     id <- as.character(t$id)
     r$transects[[id]] <- list(id = id, label = scalar(t$label, "", as.character),
-                              points = pts_from_json(t$points))
+                              points = pts_from_json(t$points),
+                              fixed = isTRUE(as.logical(t$fixed %||% FALSE)))
   }
   r$primary_transect <- scalar(x$primary_transect, NA_character_, as.character)
   if (length(x$marks)) {
