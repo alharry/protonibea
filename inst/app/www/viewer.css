@@ -88,3 +88,5 @@
 .pn-mrow.active { background: rgba(255, 159, 10, 0.15); box-shadow: inset 3px 0 0 #ff9f0a; }
 .pn-mrow:not(.done) .pn-mlabel { color: var(--bs-secondary-color); }
 .pn-mdel { line-height: 1; font-size: 1.1rem; text-decoration: none; }
+.pn-plot-controls .form-group { margin-bottom: 0; }
+.pn-plot-controls .checkbox { margin: 0; }

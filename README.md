@@ -167,6 +167,23 @@ Click a row in the measurement list to take it, or **×** to delete it from
 the image; **Clear image** deletes everything. `z` (Undo) brings deletions
 back.
 
+### Plot and checks
+
+Below the image, **Plot** shows any measurement against any numeric fish
+column (e.g. ventral radius against TL, otolith weight against weight;
+tick **Log scales** for power curves such as weight). A line is fitted with
+a 95% prediction band; points outside it are circled, named and listed, and
+the current image has a black ring, so each new measurement is seen
+against everything measured so far. Colour points by sex, otolith or
+another column with a few categories. Click a point (or a name) to open
+that image.
+
+**Checks** lists images whose calibration (px per mm) is unlike every other
+image's (a mistyped scale-bar length or misplaced scale point), left and
+right otoliths of the same fish whose reference radius differs by more than
+10% (often a wrong link), images missing a required measurement, and
+images without a scale bar. The Project tab counts them too.
+
 Once the scale bar, core and reference radius are done the image is ready
 to annotate (**Annotate this image**). Moving the core or the radius later
 updates every reading of the image. Images that already had readings start

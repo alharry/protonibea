@@ -98,10 +98,34 @@ mod_measure_ui <- function(id) {
     )
   )
 
+  plot_card <- bslib::card(
+    full_screen = TRUE,
+    bslib::card_header(
+      class = "d-flex flex-wrap align-items-center gap-2 pn-plot-controls",
+      htmltools::span(shiny::icon("chart-line"), "Plot"),
+      shiny::selectInput(ns("plot_y"), NULL, choices = character(), width = "170px"),
+      htmltools::span(class = "small text-muted", "against"),
+      shiny::selectInput(ns("plot_x"), NULL, choices = character(), width = "170px"),
+      shiny::selectInput(ns("plot_colour"), NULL, choices = c("No colours" = ""),
+                         width = "150px"),
+      shiny::checkboxInput(ns("plot_log"), "Log scales", FALSE)
+    ),
+    bslib::card_body(
+      shiny::plotOutput(ns("plot"), height = "380px", click = ns("plot_click")),
+      htmltools::div(class = "small", shiny::uiOutput(ns("plot_summary")))
+    )
+  )
+
+  checks_card <- bslib::card(
+    bslib::card_header(shiny::icon("triangle-exclamation"), "Checks"),
+    bslib::card_body(class = "small", shiny::uiOutput(ns("checks")))
+  )
+
   bslib::layout_sidebar(
     sidebar = sidebar, border = FALSE, fillable = FALSE,
     shiny::uiOutput(ns("setup")),
-    bslib::layout_columns(col_widths = c(8, 4), viewer_card, side_card)
+    bslib::layout_columns(col_widths = c(8, 4), viewer_card, side_card),
+    bslib::layout_columns(col_widths = c(8, 4), plot_card, checks_card)
   )
 }
 
@@ -797,6 +821,190 @@ mod_measure_server <- function(id, ctx) {
     })
     shiny::observeEvent(input$new_kind, {
       shiny::updateTextInput(session, "new_unit", value = if (input$new_kind == "value") "" else "mm")
+    })
+
+    # Plot and checks ---------------------------------------------------------------
+    plot_data <- shiny::reactive({
+      ty <- types()
+      shiny::req(ctx$project, ty)
+      measurement_plot_data(ctx$measurements %||% list(), ty, ctx$links, ctx$metadata)
+    })
+
+    # Axis choices: measurements, then the fish's numeric columns.
+    shiny::observe({
+      d <- plot_data()
+      ty <- types()
+      mcols <- stats::setNames(ty$id, paste0(ty$label, ifelse(nzchar(ty$unit),
+                                                             paste0(" (", ty$unit, ")"), "")))
+      fcols <- attr(d, "fish_cols")
+      ychoices <- c(mcols, "Pixels per mm" = "px_per_mm")
+      xchoices <- list(Fish = stats::setNames(fcols, fcols), Measurements = as.list(mcols))
+      if (!length(fcols)) xchoices <- list(Measurements = as.list(mcols))
+      cur_y <- shiny::isolate(input$plot_y)
+      cur_x <- shiny::isolate(input$plot_x)
+      if (is.null(cur_y) || !cur_y %in% ychoices) cur_y <- ty$id[ty$reference][1]
+      if (is.null(cur_x) || !cur_x %in% c(fcols, mcols)) {
+        # The length column with the most values for measured fish.
+        n_vals <- vapply(fcols, function(cl) sum(is.finite(d[[cl]])), numeric(1))
+        pref <- intersect(c("FL", "fork_length", "length_mm", "TL", "SL", "length"), fcols)
+        pref <- pref[n_vals[pref] > 0]
+        cur_x <- if (length(pref)) pref[which.max(n_vals[pref])]
+                 else if (any(n_vals > 0)) fcols[which.max(n_vals)] else mcols[[1]]
+      }
+      shiny::updateSelectInput(session, "plot_y", choices = ychoices, selected = cur_y)
+      shiny::updateSelectInput(session, "plot_x", choices = xchoices, selected = cur_x)
+      gcols <- attr(d, "group_cols")
+      cur_g <- shiny::isolate(input$plot_colour)
+      shiny::updateSelectInput(session, "plot_colour",
+        choices = c("No colours" = "",
+                    if (length(gcols)) stats::setNames(gcols, paste("Colour by", gcols))),
+        selected = if (!is.null(cur_g) && cur_g %in% gcols) cur_g else "")
+    })
+
+    axis_label <- function(col) {
+      ty <- types()
+      if (col == "px_per_mm") return("Pixels per mm")
+      i <- match(col, ty$id)
+      if (is.na(i)) return(col)
+      paste0(ty$label[i], if (nzchar(ty$unit[i])) paste0(" (", ty$unit[i], ")"))
+    }
+
+    plot_fit <- shiny::reactive({
+      d <- plot_data()
+      x <- input$plot_x
+      y <- input$plot_y
+      shiny::req(x %in% names(d), y %in% names(d))
+      list(d = d, x = x, y = y, log = isTRUE(input$plot_log),
+           fit = fit_measurement(d[[x]], d[[y]], log = isTRUE(input$plot_log)))
+    })
+
+    palette <- c("#0072B2", "#E69F00", "#009E73", "#CC79A7", "#56B4E9", "#D55E00",
+                 "#F0E442", "#999999")
+
+    output$plot <- shiny::renderPlot({
+      pf <- plot_fit()
+      d <- pf$d
+      x <- d[[pf$x]]
+      y <- d[[pf$y]]
+      use <- is.finite(x) & is.finite(y) & (!pf$log | (x > 0 & y > 0))
+      graphics::par(mar = c(4.2, 4.5, 1, 1), las = 1)
+      if (!any(use)) {
+        graphics::plot.new()
+        graphics::text(0.5, 0.5, "Nothing to plot yet: measure some images.", col = "grey40")
+        return()
+      }
+      f <- pf$fit
+      xr <- range(x[use], if (f$ok) f$line$x)
+      yr <- range(y[use], if (f$ok) c(f$line$lwr, f$line$upr))
+      if (pf$log) yr[1] <- max(yr[1], min(y[use]) / 2)
+      graphics::plot(x[use], y[use], type = "n", xlim = xr, ylim = yr,
+                     log = if (pf$log) "xy" else "", xlab = axis_label(pf$x),
+                     ylab = axis_label(pf$y), bty = "l")
+      if (f$ok) {
+        graphics::polygon(c(f$line$x, rev(f$line$x)), c(f$line$lwr, rev(f$line$upr)),
+                          col = grDevices::adjustcolor("#0072B2", 0.12), border = NA)
+        graphics::lines(f$line$x, f$line$fit, col = "#0072B2", lwd = 2)
+      }
+      g <- input$plot_colour
+      col <- rep("grey35", nrow(d))
+      if (nzchar(g %||% "") && g %in% names(d)) {
+        lv <- sort(unique(d[[g]][use & !is.na(d[[g]]) & nzchar(d[[g]])]))
+        col <- ifelse(is.na(match(d[[g]], lv)), "grey70", palette[match(d[[g]], lv)])
+        if (length(lv)) {
+          graphics::legend("topleft", legend = lv, col = palette[seq_along(lv)], pch = 19,
+                           bty = "n", cex = 0.85, title = g)
+        }
+      }
+      graphics::points(x[use], y[use], pch = 19, col = grDevices::adjustcolor(col[use], 0.8))
+      out <- which(f$outside %in% TRUE)
+      if (length(out)) {
+        graphics::points(x[out], y[out], pch = 1, cex = 1.9, lwd = 2, col = "#D55E00")
+        graphics::text(x[out], y[out], d$fish_id[out], pos = 4, cex = 0.8, col = "#D55E00")
+      }
+      cur <- which(d$image == (ctx$measure_image %||% "") & use)
+      if (length(cur)) {
+        graphics::points(x[cur], y[cur], pch = 1, cex = 2.6, lwd = 3, col = "black")
+        graphics::points(x[cur], y[cur], pch = 3, cex = 1.2, lwd = 1.5, col = "black")
+      }
+    }, res = 110)
+
+    goto_link <- function(img, text = img) {
+      htmltools::tags$a(href = "#", text,
+        onclick = sprintf("Shiny.setInputValue('%s', %s, {priority: 'event'}); return false;",
+                          ns("goto"), jsonlite::toJSON(img, auto_unbox = TRUE)))
+    }
+    shiny::observeEvent(input$goto, {
+      ctx$measure_image <- input$goto
+    })
+    shiny::observeEvent(input$plot_click, {
+      pf <- plot_fit()
+      d <- pf$d
+      pts <- data.frame(image = d$image, x = d[[pf$x]], y = d[[pf$y]])
+      pts <- pts[is.finite(pts$x) & is.finite(pts$y), , drop = FALSE]
+      hit <- shiny::nearPoints(pts, input$plot_click, xvar = "x", yvar = "y",
+                               threshold = 12, maxpoints = 1)
+      if (nrow(hit)) ctx$measure_image <- hit$image[1]
+    })
+
+    output$plot_summary <- shiny::renderUI({
+      pf <- plot_fit()
+      f <- pf$fit
+      d <- pf$d
+      cur <- match(ctx$measure_image %||% "", d$image)
+      here <- if (!is.na(cur) && is.finite(d[[pf$y]][cur])) {
+        sprintf(" This image (black ring): %s = %s%s.", axis_label(pf$y),
+                format(signif(d[[pf$y]][cur], 4)),
+                if (isTRUE(f$outside[cur])) ", outside the band" else "")
+      } else ""
+      if (!f$ok) {
+        return(htmltools::span(class = "text-muted",
+          sprintf("%d image(s) with both values; a line is fitted from 5.%s", f$n, here)))
+      }
+      eq <- if (pf$log) {
+        sprintf("log y = %.3g + %.3g log x", f$coef[1], f$coef[2])
+      } else {
+        sprintf("y = %.3g + %.3g x", f$coef[1], f$coef[2])
+      }
+      out <- which(f$outside %in% TRUE)
+      htmltools::tagList(
+        htmltools::span(sprintf("n = %d \u00b7 %s \u00b7 R\u00b2 = %.2f \u00b7 shaded: 95%% prediction band.%s",
+                                f$n, eq, f$r2, here)),
+        if (length(out)) {
+          htmltools::div(class = "mt-1 text-danger",
+            sprintf("%d outside the band, worth checking: ", length(out)),
+            lapply(seq_along(out), function(k) {
+              i <- out[k]
+              htmltools::tagList(if (k > 1) ", ", goto_link(d$image[i], d$fish_id[i] %||% d$image[i]))
+            }))
+        } else {
+          htmltools::div(class = "mt-1 text-success", "No points outside the band.")
+        }
+      )
+    })
+
+    output$checks <- shiny::renderUI({
+      d <- plot_data()
+      ck <- measurement_checks(d, types())
+      n_linked <- if (is.null(ctx$links)) 0L else sum(!is.na(ctx$links$fish_id) & nzchar(ctx$links$fish_id))
+      n_ready <- sum(vapply(ctx$measurements %||% list(),
+                            function(m) measurement_ready(m, types()), logical(1)))
+      head <- htmltools::p(class = "mb-2",
+        sprintf("%d of %d linked images ready to annotate.", n_ready, n_linked))
+      if (!nrow(ck)) {
+        return(htmltools::tagList(head, htmltools::p(class = "text-success mb-0",
+                                                     "No problems found.")))
+      }
+      groups <- split(ck, factor(ck$check, levels = unique(ck$check)))
+      htmltools::tagList(head, lapply(names(groups), function(g) {
+        gk <- groups[[g]]
+        htmltools::div(class = "mb-2",
+          htmltools::strong(sprintf("%s (%d)", g, nrow(gk))),
+          htmltools::tags$ul(class = "mb-0 ps-3",
+            lapply(seq_len(nrow(gk)), function(i) {
+              htmltools::tags$li(goto_link(gk$image[i]), " ",
+                                 htmltools::span(class = "text-muted", gk$detail[i]))
+            })))
+      }))
     })
 
     list(go = nav$go)

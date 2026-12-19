@@ -179,7 +179,7 @@ reader adds something of their own.
 * **Precision**: APE, CV, percent agreement, age-bias plots
   (`age_precision()`, `precision_summary()`).
 
-## Measure tab (step 1 built; steps 2-4 to come)
+## Measure tab (steps 1-2 built; steps 3-4 to come)
 
 ### Purpose
 
@@ -353,7 +353,14 @@ project (one list per project for now).
    the image's scale, core and reference axis; migration of existing
    readings' scale and core.
 2. Plot panel with fitted line, prediction band and flagged points;
-   pixels-per-mm check; data checks.
+   pixels-per-mm check; data checks. **Built** (`measure_plot.R`:
+   `measurement_plot_data()`, `fit_measurement()`, `scale_check()`,
+   `measurement_checks()`). The fit is ordinary least squares, on log
+   scales when chosen; a point is flagged when it lies outside the 95%
+   prediction band of the fit to all points. One line for the whole
+   project (one species per project). A calibration is flagged when it is
+   within 5% of no other image's, so batches photographed at two
+   magnifications are not flagged.
 3. Exports: `measurements.csv`, annulus distances standardised to the
    reference axis and proportional distances; readability scale switch.
 4. Later: outline morphometrics, back-calculation functions, margin and
@@ -375,7 +382,8 @@ R/
 ├── mod_project.R    Shiny module: Project tab (landing page: project, reader, overview)
 ├── mod_link.R       Shiny module: Link tab (link images to fish)
 ├── measurement.R    measurement data model, measurement types, persistence
-├── mod_measure.R    Shiny module: Measure tab
+├── mod_measure.R    Shiny module: Measure tab (viewer, measurements, plot, checks)
+├── measure_plot.R   plot data, fitted line and prediction band, measurement checks
 ├── mod_images.R     Shiny module: image list, navigation (Measure and Annotate sidebars)
 ├── mod_annotate.R   Shiny module: viewer, tools, reading form, profile
 ├── mod_data.R       Shiny module: readings table and export

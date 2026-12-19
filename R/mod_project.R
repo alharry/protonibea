@@ -402,6 +402,14 @@ mod_project_server <- function(id, ctx, config) {
       )
     })
 
+    # Images with a measurement problem (calibration, left vs right, ...).
+    measure_checks <- shiny::reactive({
+      ty <- ctx$measurement_types
+      if (is.null(ctx$project) || is.null(ty) || !length(ctx$measurements)) return(character())
+      d <- measurement_plot_data(ctx$measurements, ty, ctx$links, ctx$metadata)
+      unique(measurement_checks(d, ty)$image)
+    })
+
     output$overview <- shiny::renderUI({
       ov <- overview()
       if (is.null(ov)) return(welcome_ui(ns))
@@ -424,11 +432,13 @@ mod_project_server <- function(id, ctx, config) {
         check_item(ck$readings_missing_image, "reading(s) whose image is missing",
                    "restore the image file to images/"),
         check_item(ck$fish_without_images, "fish with no images yet",
-                   "fine if still to be imaged")
+                   "fine if still to be imaged"),
+        check_item(measure_checks(), "measurement check(s)",
+                   "see Checks on the Measure tab")
       )
       link_issues <- length(ck$unlinked_images) + length(ck$links_unknown_fish) +
         length(ck$links_missing_image)
-      n_checks <- sum(lengths(ck[setdiff(names(ck), "fish_without_images")]))
+      n_checks <- sum(lengths(ck[setdiff(names(ck), "fish_without_images")])) + length(measure_checks())
 
       readers <- ov$readers
       reader_rows <- if (nrow(readers)) {
