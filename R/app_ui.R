@@ -36,6 +36,8 @@ app_ui <- function(config) {
     fillable = FALSE,
     bslib::nav_panel("Project", value = "project", icon = shiny::icon("house"),
                      mod_project_ui("project", config)),
+    bslib::nav_panel("Species", value = "species", icon = shiny::icon("fish"),
+                     mod_species_ui("species")),
     bslib::nav_panel("Link", value = "link", icon = shiny::icon("link"), mod_link_ui("link")),
     bslib::nav_panel("Measure", value = "measure", icon = shiny::icon("ruler"),
                      mod_measure_ui("measure")),

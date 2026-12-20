@@ -366,6 +366,94 @@ project (one list per project for now).
 4. Later: outline morphometrics, back-calculation functions, margin and
    birth-date age rules.
 
+## Species tab (built; example images and protocols to come)
+
+### Purpose
+
+One page per species with what a reader needs to know before working on
+it. It starts with each species' default measurement list and notes on
+preparation and where each measurement goes. Later it adds labelled example
+images and the ageing protocol (margin and birth-date rules, step 4 above).
+The first three species are barramundi (*Lates calcarifer*), threadfin
+salmon (king threadfin, *Polydactylus macrochir*) and bluenose salmon (blue
+threadfin, *Eleutheronema tetradactylum*).
+
+### Species library
+
+Each species is a folder named by its ID (scientific name, lower case,
+underscore: `lates_calcarifer`):
+
+```
+lates_calcarifer/
+|-- species.json            names, preparation, reading-axis notes
+|-- measurement_types.csv   default list (same columns as a project's)
+|-- images/                 later: labelled example images
+'-- protocol.md             later: ageing protocol
+```
+
+`species.json` holds `id`, `scientific_name`, `common_name`,
+`other_names` (e.g. "blue threadfin"), `preparation` (`section` or
+`whole`), `axis_notes` (the standard reading direction), `notes` and
+`schema_version`. In `measurement_types.csv`, `description` says where to
+place each measurement on that species' otolith.
+
+The built-in species ship in `inst/species/`. A **shared species folder**
+(set once per computer, e.g. on OneDrive) holds the team's own species and
+edited copies. A species in the shared folder replaces the built-in one
+with the same ID, so a package update never overwrites the team's edits.
+Without a shared folder the tab is read-only and asks for one before the
+first edit. Good edits can be copied back into the package by hand.
+
+Functions: `species_library()` lists species with their source (built-in
+or shared), `read_species(id)`, `write_species(species)` (to the shared
+folder), `species_measurement_types(id)` and `guess_species(metadata)`.
+
+### Projects and the Measure tab
+
+* A project records its species in `protonibea.json` (`"species":
+  "lates_calcarifer"`). It is guessed from the metadata (the
+  `species`/`scientific_name`/common-name columns, matched against
+  scientific, common and other names) and can be set on the Project or
+  Species tab.
+* The project keeps its own copy of the list in `measurement_types.csv`, so
+  a project still opens for someone without the shared species folder, and
+  later edits to the species don't change measurements already taken.
+* First use of the Measure tab copies the species' list and doesn't
+  prompt. Without a species, the current chooser opens as now.
+* The Measure tab's **Choose...** becomes **Adjust for this project**: the
+  same chooser, starting from the project's list. It notes when the project
+  differs from its species, with **Reset to species defaults** and **Save
+  as species defaults** (to the shared folder).
+
+### Species tab layout
+
+* Left: the species list (common and scientific name, built-in or shared),
+  with this project's species marked.
+* Right: names and preparation; reading-axis notes; the measurement list
+  (label, kind, unit, reference, required, where to place it) with an
+  **Edit** button that opens the measurement chooser; **Use for this
+  project**; placeholders for example images and protocol.
+* **New species** copies an existing one (or starts empty) into the shared
+  folder.
+
+### Notes on the build
+
+* The measurement chooser is a module of its own (`mod_chooser.R`), shared
+  by the Measure tab (a project's list) and the Species tab (a species'
+  list). A list's own label, unit and description override the catalogue's,
+  so species-specific placement notes show in the chooser.
+* The project's species lives in `ctx$species`; setting it writes
+  `protonibea.json` without reloading the project.
+* `new_species()` copies another species' preparation and measurement list
+  but not its notes.
+* The shared species folder is the `species_folder` per-computer setting.
+
+### Starting values
+
+All three are sectioned. For now they get the current sectioned starter set
+(ventral radius as reference, dorsal radius, section height, otolith
+weight), with notes to be checked and edited by the team.
+
 ## Architecture
 
 ```
@@ -384,6 +472,9 @@ R/
 ├── measurement.R    measurement data model, measurement types, persistence
 ├── mod_measure.R    Shiny module: Measure tab (viewer, measurements, plot, checks)
 ├── measure_plot.R   plot data, fitted line and prediction band, measurement checks
+├── species.R        species library: built-in and shared species, project species
+├── mod_species.R    Shiny module: Species tab
+├── mod_chooser.R    Shiny module: measurement chooser (Measure and Species tabs)
 ├── mod_images.R     Shiny module: image list, navigation (Measure and Annotate sidebars)
 ├── mod_annotate.R   Shiny module: viewer, tools, reading form, profile
 ├── mod_data.R       Shiny module: readings table and export

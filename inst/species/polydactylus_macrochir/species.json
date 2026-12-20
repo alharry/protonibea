@@ -1,0 +1,10 @@
+{
+  "id": "polydactylus_macrochir",
+  "scientific_name": "Polydactylus macrochir",
+  "common_name": "Threadfin salmon",
+  "other_names": [],
+  "preparation": "section",
+  "axis_notes": "Transverse sections through the core. Set the standard reading direction for the reference radius here.",
+  "notes": "Starter list: check and edit to match your protocol.",
+  "schema_version": 1
+}

@@ -90,3 +90,11 @@
 .pn-mdel { line-height: 1; font-size: 1.1rem; text-decoration: none; }
 .pn-plot-controls .form-group { margin-bottom: 0; }
 .pn-plot-controls .checkbox { margin: 0; }
+
+/* Measure tab: the image card sets the row's height; the measurements card
+   fits beside it and scrolls, so the plot stays just below the image. */
+@media (min-width: 576px) {
+  .bslib-grid-item:has(> .pn-measure-side) { height: 0; min-height: 100%; }
+  .pn-measure-side { height: 100%; margin-bottom: 0; }
+  .pn-measure-side > .card-body { overflow-y: auto; }
+}

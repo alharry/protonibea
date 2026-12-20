@@ -139,20 +139,46 @@ Images with readings can't be unlinked; relink them instead. Fish records
 are never edited in the app: import a new file, or change `metadata.csv`
 and press **Reload**.
 
+## Species (the Species tab)
+
+One page per species, with its names, preparation (sectioned or whole),
+where the reference radius runs, and its **default measurements**: what is
+measured, the reference radius, which are required and where to place each
+one. Built in: barramundi (*Lates calcarifer*), threadfin salmon
+(*Polydactylus macrochir*) and bluenose salmon (*Eleutheronema
+tetradactylum*), each with a starter list to check and edit.
+
+- A project's species is guessed from the metadata (`species`,
+  `scientific_name` or common-name columns) when it is opened; change it
+  with **Use for this project**.
+- A project copies its species' list the first time it is measured and
+  keeps its own copy, so later edits to the species don't change projects
+  already measuring.
+- Edits are saved in a **shared species folder** that you choose once per
+  computer, ideally one the whole team can reach (e.g. on OneDrive). A
+  species there replaces the built-in one with the same name, and app
+  updates never overwrite it; **go back to the built-in version** deletes
+  the edited copy. **New…** adds a species.
+
+Labelled example images and ageing protocols for each species will follow.
+
 ## Measuring an otolith (the Measure tab)
 
 An image must be measured before it can be annotated. Measuring needs no
 ageing experience, so it is a good first job for new staff.
 
 1. A project is one species, and the same measurements are taken on every
-   otolith in it. The first time, click **Choose measurements…** and tick
-   them from a list of common otolith measurements (sectioned: ventral,
-   dorsal, sulcus, proximal and distal radius, section height and width;
-   whole: posterior and anterior radius, otolith length and width,
+   otolith in it. If the project's species is set (see the Species tab), its
+   default measurements are used. Otherwise click **Choose measurements…**
+   and tick them from a list of common otolith measurements (sectioned:
+   ventral, dorsal, sulcus, proximal and distal radius, section height and
+   width; whole: posterior and anterior radius, otolith length and width,
    antirostrum length; any: otolith weight and thickness), or add your own
    (radius, straight line, curved line or typed value). Choose one radius as
    the **reference radius** and any others that are required. Change the
-   list any time with **Choose…**.
+   project's list any time with **Adjust…**; when it differs from the
+   species' defaults you can **reset to species defaults** or **save as
+   species defaults**.
 2. **Scale bar** (`s`): click both ends of the scale bar and enter its length
    in mm.
 3. **Core** (`c`): click the core.

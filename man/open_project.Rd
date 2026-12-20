@@ -11,7 +11,8 @@ open_project(path)
 }
 \value{
 A project: a list of paths (\code{root}, \code{images}, \code{readings},
-\code{exports}, \code{metadata}, \code{readers}, \code{links}) and the project \code{name}.
+\code{exports}, \code{metadata}, \code{readers}, \code{links}), the project \code{name} and its
+\code{species} ID (\code{NA} if not set; see \code{\link[=set_project_species]{set_project_species()}}).
 }
 \description{
 Open a protonibea project

@@ -5,12 +5,14 @@ app_server <- function(config) {
       links = read_links(list(links = "")), # empty table until a project opens
       reader = NULL, image = NULL, link_focus = NULL,
       measure_image = NULL, measurement_types = NULL, measurements = list(),
+      species = NA_character_, species_rev = 0,
       img_prefix = NULL, cache_prefix = NULL, cache_dir = NULL,
       images_rev = 0, status_rev = 0, readings_rev = 0
     )
     mod_project_server("project", ctx, config)
     mod_link_server("link", ctx)
     mod_measure_server("measure", ctx)
+    mod_species_server("species", ctx)
     nav <- mod_images_server("images", ctx)
     annotate <- mod_annotate_server("annotate", ctx, nav)
     mod_data_server("data", ctx)

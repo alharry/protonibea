@@ -77,6 +77,22 @@ mod_project_server <- function(id, ctx, config) {
         NULL
       })
       ctx$measurements <- refresh_measurements(p$measurements)
+      # The project's species, guessed from the metadata the first time.
+      # Read from the file: the species may have been set since the project opened.
+      sp <- tryCatch(jsonlite::fromJSON(file.path(p$root, "protonibea.json"))$species,
+                     error = function(e) NULL) %||% NA_character_
+      if (is.na(sp)) {
+        sp <- tryCatch(guess_species(ctx$metadata), error = function(e) NA_character_)
+        if (!is.na(sp)) {
+          p <- set_project_species(p, sp)
+          s <- read_species(sp)
+          shiny::showNotification(paste0(
+            "Species set to ", s$common_name, " (", s$scientific_name,
+            ") from the metadata. Change it on the Species tab."), duration = 8)
+        }
+      }
+      ctx$species <- sp
+      p
     }
 
     open <- function(path) shiny::isolate({
@@ -111,7 +127,7 @@ mod_project_server <- function(id, ctx, config) {
         FALSE
       })
       if (!served) return(invisible())
-      load_tables(p)
+      p <- load_tables(p)
       ctx$image <- NULL
       ctx$project <- p
       shiny::updateTextInput(session, "path", value = p$root)
@@ -376,8 +392,23 @@ mod_project_server <- function(id, ctx, config) {
       htmltools::div(
         class = "mb-3",
         htmltools::h4(class = "mb-1", p$name),
-        htmltools::tags$code(class = "small", p$root)
+        htmltools::tags$code(class = "small", p$root),
+        htmltools::div(class = "small mt-1", shiny::uiOutput(ns("species_info"), inline = TRUE))
       )
+    })
+    output$species_info <- shiny::renderUI({
+      ctx$species_rev
+      s <- read_species(ctx$species)
+      to_tab <- shiny::actionLink(ns("to_species"), if (is.null(s)) "Choose\u2026" else "change")
+      if (is.null(s)) {
+        return(htmltools::tagList(htmltools::span(class = "text-muted", "Species: not set."),
+                                  to_tab))
+      }
+      htmltools::tagList("Species: ", htmltools::strong(s$common_name), " ",
+                         htmltools::em(s$scientific_name), " \u00b7 ", to_tab)
+    })
+    shiny::observeEvent(input$to_species, {
+      bslib::nav_select("main", "species", session = session$rootScope())
     })
 
     output$my_progress <- shiny::renderUI({

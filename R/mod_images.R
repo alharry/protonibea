@@ -100,10 +100,13 @@ mod_images_server <- function(id, ctx, kind = "annotate") {
       )
     }
 
+    # Refresh the list when images or their status change. The image chosen
+    # in ctx (which another tab may have just set, e.g. "Annotate this
+    # image" on Measure) wins over what the list last showed.
     shiny::observe({
       imgs <- images()
       status()
-      current <- shiny::isolate(input$image)
+      current <- shiny::isolate(ctx[[target]]) %||% shiny::isolate(input$image)
       show_image(if (!is.null(current) && current %in% imgs) current
                  else if (length(imgs)) imgs[1] else character())
     })

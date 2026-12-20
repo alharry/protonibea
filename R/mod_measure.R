@@ -64,14 +64,16 @@ mod_measure_ui <- function(id) {
   )
 
   side_card <- bslib::card(
+    class = "pn-measure-side",
     bslib::card_header(
       class = "d-flex align-items-center",
       "Measurements",
-      shiny::actionButton(ns("edit_types"), "Choose\u2026", icon = shiny::icon("list-check"),
+      shiny::actionButton(ns("edit_types"), "Adjust\u2026", icon = shiny::icon("list-check"),
                           class = "btn-outline-secondary btn-sm ms-auto",
-                          title = "Choose what is measured on every otolith in this project")
+                          title = "Adjust what is measured on every otolith in this project")
     ),
     bslib::card_body(
+      shiny::uiOutput(ns("species_note")),
       shiny::uiOutput(ns("fish_info")),
       shiny::uiOutput(ns("ready")),
       htmltools::h6("Calibration"),
@@ -181,14 +183,105 @@ mod_measure_server <- function(id, ctx) {
         htmltools::h5("Choose what to measure"),
         htmltools::p(
           "A project is one species, and the same measurements are taken on every ",
-          "otolith in it. Tick them from a list of common otolith measurements or add ",
-          "your own. One radius is the ", htmltools::strong("reference radius"),
+          "otolith in it. Set the project's species on the Species tab to use that ",
+          "species' default measurements, or choose them yourself from a list of common ",
+          "otolith measurements. One radius is the ", htmltools::strong("reference radius"),
           ": the axis annulus distances are measured along. You can change the list ",
-          "later with ", htmltools::strong("Choose\u2026"), "."
+          "later with ", htmltools::strong("Adjust\u2026"), "."
         ),
-        shiny::actionButton(ns("setup_choose"), "Choose measurements\u2026",
-                            icon = shiny::icon("list-check"), class = "btn-primary")
+        htmltools::div(
+          class = "d-flex gap-2",
+          shiny::actionButton(ns("setup_species"), "Set the species\u2026",
+                              icon = shiny::icon("fish"), class = "btn-primary"),
+          shiny::actionButton(ns("setup_choose"), "Choose measurements\u2026",
+                              icon = shiny::icon("list-check"))
+        )
       )
+    })
+    shiny::observeEvent(input$setup_species, {
+      bslib::nav_select("main", "species", session = session$rootScope())
+    })
+
+    # A project with a species but no list yet starts with the species' defaults.
+    shiny::observeEvent(list(ctx$project, ctx$species, ctx$species_rev), {
+      if (is.null(ctx$project) || !is.null(types())) return()
+      sp <- read_species(ctx$species)
+      if (is.null(sp) || is.null(sp$measurement_types)) return()
+      if (use_types(sp$measurement_types)) {
+        notify(paste0("Using the ", sp$common_name, " measurement list (",
+                      nrow(sp$measurement_types), " measurements). Change it with Adjust\u2026"),
+               "message")
+      }
+    })
+
+    # How the project's list compares with its species' defaults.
+    species_now <- shiny::reactive({
+      ctx$species_rev
+      read_species(ctx$species)
+    })
+    output$species_note <- shiny::renderUI({
+      sp <- species_now()
+      ty <- types()
+      if (is.null(sp) || is.null(ty)) return(NULL)
+      if (is.null(sp$measurement_types) || same_measurement_types(ty, sp$measurement_types)) {
+        return(htmltools::div(class = "small text-muted mb-2",
+                              shiny::icon("fish"), " ", sp$common_name, " defaults"))
+      }
+      htmltools::div(
+        class = "small mb-2",
+        shiny::icon("fish"), " Differs from the ", sp$common_name, " defaults: ",
+        shiny::actionLink(ns("reset_types"), "reset to species defaults"), " or ",
+        shiny::actionLink(ns("save_types"), "save as species defaults")
+      )
+    })
+    shiny::observeEvent(input$reset_types, {
+      sp <- species_now()
+      if (is.null(sp)) return()
+      shiny::showModal(shiny::modalDialog(
+        title = paste("Use the", sp$common_name, "defaults?"),
+        htmltools::p("This project's list of measurements is replaced with the species' ",
+                     "list. Values already taken are kept, and come back if a measurement ",
+                     "is added again."),
+        footer = htmltools::tagList(
+          shiny::modalButton("Cancel"),
+          shiny::actionButton(ns("reset_ok"), "Use species defaults", class = "btn-primary"))
+      ))
+    })
+    shiny::observeEvent(input$reset_ok, {
+      shiny::removeModal()
+      sp <- species_now()
+      if (!is.null(sp) && use_types(sp$measurement_types)) {
+        notify(paste("Now using the", sp$common_name, "defaults."), "message")
+      }
+    })
+    shiny::observeEvent(input$save_types, {
+      sp <- species_now()
+      if (is.null(sp)) return()
+      if (is.null(species_folder())) {
+        return(notify(paste("Choose a shared species folder on the Species tab first,",
+                            "so species defaults are saved where your team can use them.")))
+      }
+      shiny::showModal(shiny::modalDialog(
+        title = paste("Save as the", sp$common_name, "defaults?"),
+        htmltools::p("New projects of this species will start with this project's list. ",
+                     "It is saved in the shared species folder, so it applies to everyone ",
+                     "using that folder. Other projects keep their own lists."),
+        footer = htmltools::tagList(
+          shiny::modalButton("Cancel"),
+          shiny::actionButton(ns("save_ok"), "Save as species defaults", class = "btn-primary"))
+      ))
+    })
+    shiny::observeEvent(input$save_ok, {
+      shiny::removeModal()
+      sp <- species_now()
+      if (is.null(sp)) return()
+      sp$measurement_types <- types()
+      ok <- tryCatch({ write_species(sp); TRUE },
+                     error = function(e) { notify(conditionMessage(e), "error"); FALSE })
+      if (ok) {
+        ctx$species_rev <- (ctx$species_rev %||% 0) + 1
+        notify(paste("Saved as the", sp$common_name, "defaults."), "message")
+      }
     })
     use_types <- function(ty) {
       ok <- tryCatch({ write_measurement_types(ctx$project, ty); TRUE },
@@ -592,25 +685,11 @@ mod_measure_server <- function(id, ctx) {
 
     # Outputs ---------------------------------------------------------------------
     output$fish_info <- shiny::renderUI({
-      lk <- link()
-      if (is.null(lk)) return(NULL)
-      f <- fish()
-      k <- if (is.null(f)) NULL else fish_key_fields(f)
-      extra <- if (is.null(f)) character() else {
-        cols <- intersect(c("FL", "TL", "SL", "length_mm", "wgt", "weight", "weight_g", "sex"),
-                          names(f))
-        v <- vapply(cols, function(cl) as.character(f[[cl]][1]), "")
-        v <- v[!is.na(v) & nzchar(v)]
-        paste(names(v), v, sep = ": ")
-      }
-      htmltools::div(
-        class = "pn-fish mb-2",
-        htmltools::strong(paste("Fish", lk$fish_id)),
-        htmltools::div(class = "small",
-          paste(c(paste(lk$otolith, "otolith"), lk$preparation,
-                  if (!is.null(k) && !is.na(k$species)) k$species, extra),
-                collapse = " \u00b7 "))
-      )
+      fish_info_box(link(), fish(), ns("change_link"))
+    })
+    shiny::observeEvent(input$change_link, {
+      ctx$link_focus <- ctx$measure_image
+      bslib::nav_select("main", "link", session = session$rootScope())
     })
 
     output$ready <- shiny::renderUI({
@@ -668,160 +747,31 @@ mod_measure_server <- function(id, ctx) {
     })
 
     # Choose the project's measurements --------------------------------------------
-    # A pool of candidates (the catalogue plus the project's own), ticked or not.
-    pool <- shiny::reactiveVal(NULL)
-    ticks <- shiny::reactiveVal(character())
-    chooser_open <- shiny::reactiveVal(FALSE)
-    groups <- c(section = "Sectioned otoliths", whole = "Whole otoliths",
-                any = "Any preparation", own = "Your own")
-
+    chooser <- mod_types_chooser_server("chooser")
     open_chooser <- function() {
       if (is.null(ctx$project)) return(notify("Open a project first."))
-      cat <- measurement_catalogue()
       ty <- types()
+      sp <- read_species(ctx$species)
       if (is.null(ty)) {
-        # First time: tick a starter set to match most of the linked images.
-        prep <- ctx$links$preparation
-        whole <- sum(prep == "whole", na.rm = TRUE) > sum(prep != "whole", na.rm = TRUE)
-        ty <- starter_measurement_types(if (whole) "whole" else "sectioned")
+        ty <- if (!is.null(sp)) sp$measurement_types else {
+          # No species: tick a starter set to match most of the linked images.
+          prep <- ctx$links$preparation
+          whole <- sum(prep == "whole", na.rm = TRUE) > sum(prep != "whole", na.rm = TRUE)
+          starter_measurement_types(if (whole) "whole" else "sectioned")
+        }
       }
-      own <- ty[!ty$id %in% cat$id, , drop = FALSE]
-      if (nrow(own)) {
-        own$preparation <- "own"
-        cat <- rbind(cat, own[, names(cat)])
-      }
-      pool(cat)
-      ticks(ty$id)
-      chooser_open(TRUE)
-      shiny::showModal(shiny::modalDialog(
-        title = "Measurements in this project", size = "l", easyClose = FALSE,
-        htmltools::p(class = "small text-muted",
-          "These are taken on every otolith in the project. Hover over a name for ",
-          "how to measure it. Removing a measurement keeps values already taken; they ",
-          "come back if you tick it again."),
-        shiny::uiOutput(ns("chooser")),
-        htmltools::hr(),
-        shiny::uiOutput(ns("chooser_ref")),
-        htmltools::hr(),
-        htmltools::h6("Add your own"),
-        bslib::layout_columns(
-          col_widths = c(4, 4, 2, 2),
-          shiny::textInput(ns("new_label"), "Name", placeholder = "e.g. Sulcus length"),
-          shiny::selectInput(ns("new_kind"), "Kind", choices = c(
-            "Radius (core to edge)" = "radius", "Straight line" = "line",
-            "Curved line" = "path", "Typed value" = "value")),
-          shiny::textInput(ns("new_unit"), "Unit", value = "mm"),
-          htmltools::div(class = "pt-4",
-            shiny::actionButton(ns("type_add"), "Add", icon = shiny::icon("plus"),
-                                class = "btn-sm"))
-        ),
-        shiny::textInput(ns("new_description"), "How to measure it (optional)", width = "100%"),
-        footer = htmltools::tagList(
-          shiny::actionButton(ns("chooser_cancel"), "Cancel"),
-          shiny::actionButton(ns("chooser_save"), "Save", class = "btn-primary")
-        )
-      ))
+      chooser$open(ty, title = "Measurements in this project",
+                   intro = paste0("These are taken on every otolith in the project",
+                                  if (!is.null(sp)) paste0(". The ", sp$common_name,
+                                    " defaults are set on the Species tab"), "."),
+                   on_save = function(ty) {
+                     if (!use_types(ty)) return(FALSE)
+                     notify(sprintf("%d measurements in this project.", nrow(ty)), "message")
+                     TRUE
+                   })
     }
     shiny::observeEvent(input$edit_types, open_chooser())
     shiny::observeEvent(input$setup_choose, open_chooser())
-    close_chooser <- function() {
-      chooser_open(FALSE)
-      shiny::removeModal()
-    }
-    shiny::observeEvent(input$chooser_cancel, close_chooser())
-
-    kind_names <- c(radius = "radius", line = "straight line", path = "curved line",
-                    value = "typed value")
-    output$chooser <- shiny::renderUI({
-      d <- pool()
-      shiny::req(d)
-      sel <- shiny::isolate(ticks())
-      boxes <- lapply(names(groups), function(g) {
-        dg <- d[d$preparation == g, , drop = FALSE]
-        if (!nrow(dg)) return(NULL)
-        nm <- lapply(seq_len(nrow(dg)), function(i) {
-          htmltools::span(
-            title = dg$description[i],
-            htmltools::strong(dg$label[i]),
-            htmltools::span(class = "text-muted small",
-              paste0(" ", kind_names[[dg$kind[i]]],
-                     if (nzchar(dg$unit[i])) paste0(", ", dg$unit[i]),
-                     if (nzchar(dg$description[i])) paste0(" \u00b7 ", dg$description[i])))
-          )
-        })
-        htmltools::div(class = "mb-2",
-          shiny::checkboxGroupInput(ns(paste0("pick_", g)), groups[[g]],
-                                    choiceNames = nm, choiceValues = dg$id,
-                                    selected = intersect(sel, dg$id), width = "100%"))
-      })
-      htmltools::div(boxes)
-    })
-    shiny::observeEvent(list(input$pick_section, input$pick_whole, input$pick_any,
-                             input$pick_own), ignoreNULL = FALSE, ignoreInit = TRUE, {
-      if (!chooser_open()) return()
-      ticks(c(input$pick_section, input$pick_whole, input$pick_any, input$pick_own))
-    })
-
-    output$chooser_ref <- shiny::renderUI({
-      d <- pool()
-      shiny::req(d)
-      on <- d[d$id %in% ticks(), , drop = FALSE]
-      radii <- stats::setNames(on$id[on$kind == "radius"], on$label[on$kind == "radius"])
-      ty <- shiny::isolate(types())
-      cur <- shiny::isolate(input$pick_reference)
-      if (is.null(cur) || !cur %in% radii) cur <- reference_type(ty)$id %||% character()
-      if (!length(cur) || !cur %in% radii) cur <- if (length(radii)) radii[[1]] else character()
-      req_cur <- shiny::isolate(input$pick_required)
-      if (is.null(req_cur)) req_cur <- ty$id[ty$required] %||% character()
-      bslib::layout_columns(
-        col_widths = c(5, 7),
-        if (length(radii)) {
-          shiny::selectInput(ns("pick_reference"), "Reference radius (annuli are marked along it)",
-                             choices = radii, selected = cur)
-        } else {
-          htmltools::div(class = "text-danger small",
-                         "Tick at least one radius: one must be the reference radius.")
-        },
-        shiny::selectizeInput(ns("pick_required"),
-          "Also required before an image counts as measured",
-          choices = stats::setNames(on$id, on$label), multiple = TRUE,
-          selected = intersect(req_cur, on$id),
-          options = list(placeholder = "none"))
-      )
-    })
-
-    shiny::observeEvent(input$chooser_save, {
-      ty <- tryCatch(
-        choose_measurement_types(pool(), ticks(), input$pick_reference %||% NA_character_,
-                                 input$pick_required %||% character()),
-        error = function(e) { notify(conditionMessage(e), "error"); NULL })
-      if (is.null(ty)) return()
-      if (use_types(ty)) {
-        close_chooser()
-        notify(sprintf("%d measurements in this project.", nrow(ty)), "message")
-      }
-    })
-
-    shiny::observeEvent(input$type_add, {
-      d <- pool()
-      lab <- trimws(input$new_label %||% "")
-      if (!nzchar(lab)) return(notify("Give the measurement a name."))
-      if (tolower(lab) %in% tolower(d$label)) {
-        return(notify(paste(lab, "is already in the list: tick it above.")))
-      }
-      id <- measurement_id(lab, d$id)
-      new <- data.frame(id = id, label = lab, kind = input$new_kind,
-                        unit = trimws(input$new_unit %||% ""), preparation = "own",
-                        description = trimws(input$new_description %||% ""),
-                        stringsAsFactors = FALSE)
-      ticks(c(ticks(), id))
-      pool(rbind(d, new))
-      shiny::updateTextInput(session, "new_label", value = "")
-      shiny::updateTextInput(session, "new_description", value = "")
-    })
-    shiny::observeEvent(input$new_kind, {
-      shiny::updateTextInput(session, "new_unit", value = if (input$new_kind == "value") "" else "mm")
-    })
 
     # Plot and checks ---------------------------------------------------------------
     plot_data <- shiny::reactive({

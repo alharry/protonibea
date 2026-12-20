@@ -583,27 +583,7 @@ mod_annotate_server <- function(id, ctx, nav) {
 
     # Outputs ---------------------------------------------------------------------
     output$fish_info <- shiny::renderUI({
-      lk <- link()
-      if (is.null(lk)) return(NULL)
-      f <- fish()
-      # Every metadata column that has a value, except repeats of the fish ID.
-      vals <- if (is.null(f)) list() else as.list(f[, setdiff(names(f), "fish_id"), drop = FALSE])
-      vals <- vals[!vapply(vals, function(v) {
-        is.na(v) || !nzchar(as.character(v)) || identical(as.character(v), lk$fish_id)
-      }, logical(1))]
-      htmltools::div(
-        class = "pn-fish mb-2",
-        htmltools::div(
-          class = "d-flex align-items-center",
-          htmltools::strong(paste("Fish", lk$fish_id)),
-          shiny::actionLink(ns("change_link"), "change", class = "ms-auto small",
-                            title = "Change the fish, otolith or preparation on the Link tab")
-        ),
-        htmltools::div(class = "small",
-          paste(c(paste(lk$otolith, "otolith"), lk$preparation,
-                  paste(names(vals), unlist(vals), sep = ": ")), collapse = " \u00b7 ")
-        )
-      )
+      fish_info_box(link(), fish(), ns("change_link"))
     })
 
     output$age_display <- shiny::renderText({
@@ -721,5 +701,31 @@ marks_payload <- function(r, active = NULL) {
     }),
     scale = list(points = pts(r$scale$points),
                  label = if (is.na(px_per_mm(r))) "" else paste(r$scale$length_mm, "mm"))
+  )
+}
+
+# The grey box above the tools on the Measure and Annotate tabs: the fish
+# an image is linked to, its otolith and preparation, and every metadata
+# column that has a value. `change_id` is the input ID of the "change" link
+# (to the Link tab).
+fish_info_box <- function(lk, f, change_id) {
+  if (is.null(lk)) return(NULL)
+  # Every metadata column that has a value, except repeats of the fish ID.
+  vals <- if (is.null(f)) list() else as.list(f[, setdiff(names(f), "fish_id"), drop = FALSE])
+  vals <- vals[!vapply(vals, function(v) {
+    is.na(v) || !nzchar(as.character(v)) || identical(as.character(v), lk$fish_id)
+  }, logical(1))]
+  htmltools::div(
+    class = "pn-fish mb-2",
+    htmltools::div(
+      class = "d-flex align-items-center",
+      htmltools::strong(paste("Fish", lk$fish_id)),
+      shiny::actionLink(change_id, "change", class = "ms-auto small",
+                        title = "Change the fish, otolith or preparation on the Link tab")
+    ),
+    htmltools::div(class = "small",
+      paste(c(paste(lk$otolith, "otolith"), lk$preparation,
+              paste(names(vals), unlist(vals), sep = ": ")), collapse = " \u00b7 ")
+    )
   )
 }
