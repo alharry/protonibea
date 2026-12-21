@@ -91,3 +91,32 @@ test_that("measurement lists are compared ignoring order and wording", {
   expect_false(same_measurement_types(a, b))
   expect_false(same_measurement_types(a, NULL))
 })
+
+test_that("bluenose salmon defaults to whole otoliths with a posterodorsal reference", {
+  s <- read_species("eleutheronema_tetradactylum", folder = NULL)
+  expect_equal(s$preparation, "whole")
+  expect_equal(s$measurement_types$id, c("posterodorsal_radius", "measurement_axis"))
+  expect_equal(reference_type(s$measurement_types)$id, "posterodorsal_radius")
+})
+
+test_that("example images are found, and travel with edited copies", {
+  s <- read_species("eleutheronema_tetradactylum", folder = NULL)
+  ex <- species_examples(s)
+  expect_equal(nrow(ex), 1)
+  expect_true(file.exists(ex$path))
+  expect_match(ex$caption, "reference axis")
+
+  folder <- new_dir()
+  saved <- write_species(s, folder = folder)
+  expect_equal(saved$examples$file, "examples/whole_proximal.jpg")
+  expect_true(file.exists(file.path(folder, s$id, "examples", "whole_proximal.jpg")))
+  expect_true(startsWith(species_examples(saved)$path, folder))
+
+  # Species without examples, and examples whose file is missing.
+  expect_equal(nrow(species_examples(read_species("lates_calcarifer", folder = NULL))), 0)
+  s$examples <- data.frame(file = "nope.jpg", caption = "")
+  s$path <- folder
+  expect_equal(nrow(species_examples(s)), 0)
+  # A new species copied from bluenose doesn't take its images.
+  expect_equal(nrow(new_species("Eleutheronema rhadinum", from = s)$examples), 0)
+})

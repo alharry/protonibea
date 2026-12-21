@@ -86,7 +86,45 @@ check_species <- function(s) {
   if (!s$preparation %in% species_preparations) s$preparation <- "section"
   s$axis_notes <- txt(s$axis_notes)
   s$notes <- txt(s$notes)
+  s$examples <- check_examples(s$examples)
   s
+}
+
+# Example images: a data frame of `file` (relative to the species folder)
+# and `caption`.
+check_examples <- function(x) {
+  empty <- data.frame(file = character(), caption = character(), stringsAsFactors = FALSE)
+  if (is.null(x) || !length(x)) return(empty)
+  if (!is.data.frame(x)) x <- do.call(rbind, lapply(x, as.data.frame, stringsAsFactors = FALSE))
+  if (!"file" %in% names(x)) return(empty)
+  out <- data.frame(file = as.character(x$file),
+                    caption = as.character(x$caption %||% rep("", nrow(x))),
+                    stringsAsFactors = FALSE)
+  out$caption[is.na(out$caption)] <- ""
+  out[!is.na(out$file) & nzchar(out$file), , drop = FALSE]
+}
+
+#' A species' example images
+#'
+#' Labelled images showing where to take the species' measurements. They
+#' are listed in `species.json` and kept in the species folder; an edited
+#' copy of a built-in species uses the built-in images if it has none of
+#' its own.
+#'
+#' @param species A species from [read_species()].
+#' @return A data frame with `path` (the image file) and `caption`; images
+#'   that can't be found are left out.
+#' @export
+species_examples <- function(species) {
+  ex <- check_examples(species$examples)
+  dirs <- c(species$path, file.path(builtin_species_dir(), species$id))
+  path <- vapply(ex$file, function(f) {
+    hit <- file.path(dirs, f)
+    hit <- hit[file.exists(hit)]
+    if (length(hit)) hit[1] else NA_character_
+  }, character(1), USE.NAMES = FALSE)
+  out <- data.frame(path = path, caption = ex$caption, stringsAsFactors = FALSE)
+  out[!is.na(out$path), , drop = FALSE]
 }
 
 species_dirs <- function(root) {
@@ -107,7 +145,8 @@ species_dirs <- function(root) {
 #'   `scientific_name`, `other_names` (separated by `"; "`), `preparation`,
 #'   `source` (`"built-in"` or `"shared"`) and `edited` (a shared copy of a
 #'   built-in species), sorted by common name. `read_species()`: a list with
-#'   those fields plus `axis_notes`, `notes`, `measurement_types` and `path`,
+#'   those fields plus `axis_notes`, `notes`, `examples` (see
+#'   [species_examples()]), `measurement_types` and `path`,
 #'   or `NULL` if there is no such species.
 #' @export
 species_library <- function(folder = species_folder()) {
@@ -173,6 +212,7 @@ write_species <- function(species, folder = species_folder()) {
     other_names = I(s$other_names), preparation = s$preparation,
     axis_notes = s$axis_notes, notes = s$notes, schema_version = SPECIES_SCHEMA_VERSION
   )
+  if (nrow(s$examples)) json$examples <- s$examples
   f <- file.path(dir, "species.json")
   tmp <- paste0(f, ".tmp")
   writeLines(jsonlite::toJSON(json, auto_unbox = TRUE, pretty = TRUE), tmp)
@@ -183,6 +223,15 @@ write_species <- function(species, folder = species_folder()) {
     tmp <- paste0(f, ".tmp")
     utils::write.csv(ty[, measurement_type_columns], tmp, row.names = FALSE, na = "")
     if (!file.rename(tmp, f)) stop("Could not write ", f, call. = FALSE)
+  }
+  # Bring the example images along when saving a copy elsewhere.
+  for (f in s$examples$file) {
+    to <- file.path(dir, f)
+    from <- file.path(s$path %||% "", f)
+    if (!file.exists(to) && file.exists(from)) {
+      dir.create(dirname(to), recursive = TRUE, showWarnings = FALSE)
+      file.copy(from, to)
+    }
   }
   read_species_dir(dir, "shared")
 }

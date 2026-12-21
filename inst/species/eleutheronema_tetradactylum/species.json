@@ -3,8 +3,14 @@
   "scientific_name": "Eleutheronema tetradactylum",
   "common_name": "Bluenose salmon",
   "other_names": [],
-  "preparation": "section",
-  "axis_notes": "Transverse sections through the core. Ballagh et al. (2012) used a fixed reference axis from the core to the furthest point of the read area.",
-  "notes": "Starter list: check and edit to match your protocol.",
-  "schema_version": 1
+  "preparation": "whole",
+  "axis_notes": "Whole otoliths in mineral oil, viewed against a black background under a stereo microscope (10-40x), and read through the 'read area' on the posterior end of the proximal (sulcus) surface, where increments are most discernible. Annuli are counted from the nucleus to the outer edge (Ballagh et al. 2012; Pember 2006).\nCore (nucleus): about halfway along the otolith, where the radial striations converge, at the posterior end of the bright ridge along the sulcus.\nReference axis: core to the furthest point from it on the posterior end of the proximal surface, usually the posterodorsal tip. It is consistent across otoliths and is the otolith radius used for back-calculation.\nMeasurement axis: where annuli along the reference axis are ambiguous, a second axis from the core to the edge within the read area, where the annuli are clearer. Annulus distances measured on it are scaled to the reference axis: AR = (RA / MA) x AM, where RA and MA are the lengths of the reference and measurement axes and AM is the core-to-annulus distance on the measurement axis.\nOrientation: with the proximal surface up, a right otolith with the anterior end (rostrum, sulcus opening) to the left, or a left otolith with it to the right, has dorsal at the top.",
+  "notes": "Annuli are measured to the outer edge of each opaque band. Each otolith is read at least twice; if the first two counts disagree, read it a third time and accept any two that agree, otherwise leave it out (Ballagh et al. 2012).\nReferences: Ballagh, A.C., Welch, D.J., Newman, S.J., Allsop, Q., Stapley, J.M. (2012) Stock structure of the blue threadfin (Eleutheronema tetradactylum) across northern Australia derived from life-history characteristics. Fisheries Research 121-122: 63-72. Pember, M.B. (2006) PhD thesis, Murdoch University.",
+  "schema_version": 1,
+  "examples": [
+    {
+      "file": "examples/whole_proximal.jpg",
+      "caption": "Right otolith, whole, proximal surface (anterior left, dorsal up), marked up after Ballagh et al. (2012, Fig. 3). Red: core (nucleus). White: the read area on the posterior end. Blue (dashed): reference axis, the posterodorsal radius. Yellow: measurement axis, used only where annuli on the reference axis are ambiguous."
+    }
+  ]
 }

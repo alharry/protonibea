@@ -169,7 +169,8 @@ tetradactylum*), each with a starter list to check and edit.
   updates never overwrite it; **go back to the built-in version** deletes
   the edited copy. **New…** adds a species.
 
-Labelled example images and ageing protocols for each species will follow.
+Each species can have labelled example images showing where to take its
+measurements (bluenose salmon has one so far). Ageing protocols will follow.
 
 ## Measuring an otolith (the Measure tab)
 

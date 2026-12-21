@@ -1,5 +1,3 @@
 "id","label","kind","unit","required","reference","description"
-"ventral_radius","Ventral radius","radius","mm",TRUE,TRUE,"Core to the ventral edge along the ageing axis, beside the sulcus."
-"dorsal_radius","Dorsal radius","radius","mm",FALSE,FALSE,"Core to the dorsal edge."
-"section_height","Section height","line","mm",FALSE,FALSE,"Dorsal to ventral edge, through the core."
-"otolith_weight","Otolith weight","value","g",FALSE,FALSE,"Weight of one undamaged otolith (g, 3 decimals)."
+"posterodorsal_radius","Posterodorsal radius","radius","mm",TRUE,TRUE,"Reference axis (Ballagh et al. 2012): core (nucleus) to the furthest point from it on the posterior end of the proximal surface, usually the posterodorsal tip."
+"measurement_axis","Measurement axis","radius","mm",FALSE,FALSE,"Only where annuli along the reference axis are ambiguous: core to the otolith edge within the posterior read area, where the annuli are clearer. Annulus distances on it are scaled to the reference axis."

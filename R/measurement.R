@@ -101,6 +101,8 @@ measurement_catalogue <- function() {
         "Proximal to distal face, through the core (section thickness of the otolith)."),
     row("posterior_radius", "Posterior radius", "radius", "mm", "whole",
         "Core to the posterior edge along the reading axis."),
+    row("posterodorsal_radius", "Posterodorsal radius", "radius", "mm", "whole",
+        "Core to the posterodorsal tip, along the long posterior axis (proximal surface)."),
     row("anterior_radius", "Anterior radius", "radius", "mm", "whole",
         "Core to the tip of the rostrum."),
     row("otolith_length", "Otolith length", "line", "mm", "whole",

@@ -308,8 +308,7 @@ mod_species_server <- function(id, ctx) {
           ),
           note_block("Notes", s$notes, "No notes yet."),
           htmltools::h6(class = "mt-3", "Example images"),
-          htmltools::p(class = "text-muted small",
-                       "Coming later: labelled example images showing typical measurements."),
+          example_images(s),
           htmltools::h6(class = "mt-3", "Ageing protocol"),
           htmltools::p(class = "text-muted small",
                        "Coming later: the ageing protocol, margin and birth-date rules.")
@@ -465,5 +464,27 @@ mod_species_server <- function(id, ctx) {
         notify("Could not delete the edited copy.", "error")
       }
     })
+  })
+}
+
+# A species' labelled example images, embedded so they need no file serving.
+example_images <- function(s) {
+  ex <- species_examples(s)
+  if (!nrow(ex)) {
+    return(htmltools::p(class = "text-muted small", "No example images yet."))
+  }
+  lapply(seq_len(nrow(ex)), function(i) {
+    p <- ex$path[i]
+    type <- switch(tolower(tools::file_ext(p)), png = "image/png", gif = "image/gif",
+                   webp = "image/webp", "image/jpeg")
+    src <- paste0("data:", type, ";base64,",
+                  jsonlite::base64_enc(readBin(p, "raw", file.size(p))))
+    htmltools::tags$figure(
+      class = "figure d-block mb-3",
+      htmltools::tags$img(src = src, class = "figure-img img-fluid rounded",
+                          style = "max-width: 900px; width: 100%;", alt = ex$caption[i]),
+      if (nzchar(ex$caption[i])) htmltools::tags$figcaption(class = "figure-caption",
+                                                            ex$caption[i])
+    )
   })
 }

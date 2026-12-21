@@ -19,7 +19,8 @@ read_species(id, folder = species_folder())
 \code{scientific_name}, \code{other_names} (separated by \code{"; "}), \code{preparation},
 \code{source} (\code{"built-in"} or \code{"shared"}) and \code{edited} (a shared copy of a
 built-in species), sorted by common name. \code{read_species()}: a list with
-those fields plus \code{axis_notes}, \code{notes}, \code{measurement_types} and \code{path},
+those fields plus \code{axis_notes}, \code{notes}, \code{examples} (see
+\code{\link[=species_examples]{species_examples()}}), \code{measurement_types} and \code{path},
 or \code{NULL} if there is no such species.
 }
 \description{

@@ -397,7 +397,7 @@ project (one list per project for now).
 4. Later: outline morphometrics, back-calculation functions, margin and
    birth-date age rules.
 
-## Species tab (built; example images and protocols to come)
+## Species tab (built; ageing protocols to come)
 
 ### Purpose
 
@@ -418,7 +418,7 @@ underscore: `lates_calcarifer`):
 lates_calcarifer/
 |-- species.json            names, preparation, reading-axis notes
 |-- measurement_types.csv   default list (same columns as a project's)
-|-- images/                 later: labelled example images
+|-- examples/               labelled example images (listed in species.json)
 '-- protocol.md             later: ageing protocol
 ```
 
@@ -463,7 +463,8 @@ folder), `species_measurement_types(id)` and `guess_species(metadata)`.
 * Right: names and preparation; reading-axis notes; the measurement list
   (label, kind, unit, reference, required, where to place it) with an
   **Edit** button that opens the measurement chooser; **Use for this
-  project**; placeholders for example images and protocol.
+  project**; labelled example images (`species_examples()`); a placeholder
+  for the protocol.
 * **New species** copies an existing one (or starts empty) into the shared
   folder.
 
@@ -481,9 +482,23 @@ folder), `species_measurement_types(id)` and `guess_species(metadata)`.
 
 ### Starting values
 
-All three are sectioned. For now they get the current sectioned starter set
-(ventral radius as reference, dorsal radius, section height, otolith
-weight), with notes to be checked and edited by the team.
+Barramundi and threadfin salmon are sectioned, with the sectioned starter
+set (ventral radius as reference, dorsal radius, section height, otolith
+weight) to be checked and edited by the team.
+
+Bluenose salmon is read whole on the proximal surface (protocol after
+Ballagh et al. 2012 and Pember 2006). Its list is the posterodorsal radius
+(Ballagh's reference axis: core to the furthest point on the posterior end)
+and a measurement axis, used only where annuli on the reference axis are
+ambiguous, whose annulus distances are scaled to the reference axis. Its
+example image (after Ballagh's Fig. 3) is made by
+`data-raw/species_examples.R` from a source image kept outside the repo.
+
+Example images are listed in `species.json` as `examples` (`file`, relative
+to the species folder, and `caption`). Saving an edited copy to the shared
+folder copies its images too; a copy without them falls back to the
+built-in images. The Species tab embeds them as data URIs, so no file
+serving is needed.
 
 ## Architecture
 
