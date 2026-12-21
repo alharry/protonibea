@@ -56,6 +56,7 @@ my-study/
 ├── metadata.csv      one row per fish: fish_id (required), species, length_mm, ...
 ├── readers.csv       reader_id, name
 ├── image_links.csv   which fish and otolith each image shows (filled in by the app)
+├── image_flags.csv   poor photos flagged for retaking (written by the app)
 ├── images/           put otolith images here (subfolders allowed)
 ├── readings/         one JSON file per reading (written by the app)
 └── exports/          tables and annotated images
@@ -261,6 +262,17 @@ export_project(p)
 | `annotated/*.jpg` | Annotated images |
 
 All of these can be regenerated at any time from the files in `readings/`.
+
+### Images to retake
+
+If a photo is poor (out of focus, glare, wrong magnification...), press
+**Flag image for retake** under Previous/Next on the Measure or Annotate tab,
+pick a reason and add a note if you like. Flagged images stay in the list,
+marked ⚑, and can still be measured and read. This is separate from the
+otolith's readability and is not added to the data or the exports: flags
+are kept in `image_flags.csv`, and **Download retake list CSV** on the Data
+tab gives the list with each image's fish and otolith. From R:
+`retake_list(p)`.
 
 ## Development
 

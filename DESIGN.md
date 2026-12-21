@@ -35,6 +35,7 @@ my-project/
 ├── metadata.csv         one row per fish (the sample sheet)
 ├── readers.csv          the people who read otoliths
 ├── image_links.csv      which fish and otolith each image shows
+├── image_flags.csv      images flagged as poor photos to retake (not data)
 ├── images/              otolith images (subfolders allowed)
 ├── measurement_types.csv  the measurements taken in this project
 ├── readings/            one JSON file per reading
@@ -111,8 +112,19 @@ not security.
 
 Each reader writes only their own reading files, so several people can work
 in the same shared folder without editing the same file. (The small shared
-files `image_links.csv` and `readers.csv` are the exception; edits there are
+files `image_links.csv`, `image_flags.csv` and `readers.csv` are the exception; edits there are
 rare.)
+
+## Images to retake
+
+A poor photo (out of focus, glare, wrong magnification...) can be flagged
+for retaking from the image sidebar on the Measure and Annotate tabs. This is
+about the image, not the otolith, so it is not readability and never goes
+into readings, measurements or exports. Flags live in `image_flags.csv`
+(`image`, `reason`, `note`, `flagged_by`, `flagged_at`; one row per image,
+flagging again replaces the earlier flag). Flagged images stay in the lists,
+marked ⚑. The Data tab shows them and downloads them as a retake list,
+with each image's fish, otolith and preparation added.
 
 ## Readings
 

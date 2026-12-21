@@ -54,7 +54,7 @@ is_project <- function(path) {
 #'
 #' @param path Project folder.
 #' @return A project: a list of paths (`root`, `images`, `readings`,
-#'   `exports`, `metadata`, `readers`, `links`), the project `name` and its
+#'   `exports`, `metadata`, `readers`, `links`, `flags`), the project `name` and its
 #'   `species` ID (`NA` if not set; see [set_project_species()]).
 #' @export
 open_project <- function(path) {
@@ -84,6 +84,7 @@ open_project <- function(path) {
     metadata = file.path(root, "metadata.csv"),
     readers = file.path(root, "readers.csv"),
     links = file.path(root, "image_links.csv"),
+    flags = file.path(root, "image_flags.csv"),
     default_preparation = cfg$default_preparation %||% "whole",
     species = cfg$species %||% NA_character_
   ), class = "protonibea_project", restored = restored)

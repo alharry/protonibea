@@ -22,6 +22,7 @@ mod_images_ui <- function(id, kind = "annotate") {
       shiny::actionButton(ns("next_"), "Next", icon = shiny::icon("arrow-right"),
                           class = "btn-sm w-100")
     ),
+    shiny::uiOutput(ns("flag")),
     shiny::checkboxInput(ns("todo_only"), txt$skip, FALSE),
     htmltools::div(class = "pn-status", shiny::textOutput(ns("progress"))),
     htmltools::div(class = "pn-status small mt-1", txt$legend),
@@ -83,9 +84,12 @@ mod_images_server <- function(id, ctx, kind = "annotate") {
       }, logical(1))]
     })
 
+    flagged <- shiny::reactive(ctx$flags$image %||% character())
+
     status <- shiny::reactive({
       imgs <- images()
-      ifelse(imgs %in% done(), "\u2713", "\u25cb")
+      paste0(ifelse(imgs %in% done(), "\u2713", "\u25cb"),
+             ifelse(imgs %in% flagged(), " \u2691", ""))
     })
 
     # The list is searched on the server, so large projects stay quick.
@@ -154,8 +158,90 @@ mod_images_server <- function(id, ctx, kind = "annotate") {
       imgs <- images()
       if (!length(imgs)) return("")
       i <- match(input$image, imgs)
-      sprintf("Image %s of %d \u00b7 %d %s",
-              if (is.na(i)) "-" else i, length(imgs), length(done()), txt$done)
+      n_flag <- sum(imgs %in% flagged())
+      paste0(sprintf("Image %s of %d \u00b7 %d %s",
+                     if (is.na(i)) "-" else i, length(imgs), length(done()), txt$done),
+             if (n_flag) sprintf(" \u00b7 %d flagged for retake", n_flag) else "")
+    })
+
+    # Flag a poor photo for retaking ---------------------------------------------
+    # About the image, not the otolith: kept in image_flags.csv, out of the data.
+    current_flag <- shiny::reactive({
+      img <- input$image
+      fl <- ctx$flags
+      if (is.null(img) || !nzchar(img) || is.null(fl)) return(NULL)
+      row <- fl[fl$image == img, , drop = FALSE]
+      if (nrow(row)) row[1, ] else NULL
+    })
+
+    output$flag <- shiny::renderUI({
+      img <- input$image
+      if (is.null(ctx$project) || is.null(img) || !nzchar(img)) return(NULL)
+      f <- current_flag()
+      if (is.null(f)) {
+        return(htmltools::div(
+          class = "mt-2",
+          shiny::actionLink(session$ns("flag_open"), "Flag image for retake",
+                            icon = shiny::icon("flag"), class = "small")
+        ))
+      }
+      who <- if (!is.na(f$flagged_by)) paste0(" (", f$flagged_by, ")") else ""
+      htmltools::div(
+        class = "alert alert-danger py-2 small mt-2 mb-2",
+        htmltools::div(shiny::icon("flag"), htmltools::strong(" Flagged for retake: "),
+                       f$reason, who),
+        if (nzchar(f$note)) htmltools::div(class = "fst-italic", f$note),
+        htmltools::div(
+          shiny::actionLink(session$ns("flag_open"), "Change"), " \u00b7 ",
+          shiny::actionLink(session$ns("flag_remove"), "Remove flag")
+        )
+      )
+    })
+
+    shiny::observeEvent(input$flag_open, {
+      f <- current_flag()
+      ns <- session$ns
+      shiny::showModal(shiny::modalDialog(
+        title = "Flag image for retake",
+        htmltools::p(htmltools::code(input$image)),
+        htmltools::p(class = "small text-muted",
+                     "For a poor photo that should be taken again. This is about the image, ",
+                     "not the otolith (use readability for that), and isn't added to the data. ",
+                     "Flagged images are listed in the retake list on the Data tab."),
+        shiny::selectInput(ns("flag_reason"), "Reason", flag_reasons,
+                           selected = if (!is.null(f)) f$reason),
+        shiny::textAreaInput(ns("flag_note"), "Note (optional)", value = f$note %||% "",
+                             width = "100%", rows = 2,
+                             placeholder = "e.g. retake at higher magnification"),
+        footer = htmltools::tagList(
+          shiny::modalButton("Cancel"),
+          shiny::actionButton(ns("flag_save"), "Flag image", class = "btn-danger")
+        ),
+        easyClose = TRUE
+      ))
+    })
+
+    shiny::observeEvent(input$flag_save, {
+      p <- ctx$project
+      img <- input$image
+      if (is.null(p) || is.null(img) || !nzchar(img)) return(shiny::removeModal())
+      ctx$flags <- tryCatch(
+        flag_image(p, img, input$flag_reason, input$flag_note, ctx$reader %||% NA_character_),
+        error = function(e) {
+          shiny::showNotification(conditionMessage(e), type = "error")
+          ctx$flags
+        })
+      shiny::removeModal()
+    })
+
+    shiny::observeEvent(input$flag_remove, {
+      p <- ctx$project
+      img <- input$image
+      if (is.null(p) || is.null(img)) return()
+      ctx$flags <- tryCatch(unflag_image(p, img), error = function(e) {
+        shiny::showNotification(conditionMessage(e), type = "error")
+        ctx$flags
+      })
     })
 
     output$unlinked <- shiny::renderUI({

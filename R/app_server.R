@@ -6,6 +6,7 @@ app_server <- function(config) {
       reader = NULL, image = NULL, link_focus = NULL,
       measure_image = NULL, measurement_types = NULL, measurements = list(),
       species = NA_character_, species_rev = 0,
+      flags = read_image_flags(list(flags = "")),
       img_prefix = NULL, cache_prefix = NULL, cache_dir = NULL,
       images_rev = 0, status_rev = 0, readings_rev = 0
     )
@@ -33,6 +34,8 @@ app_server <- function(config) {
       # Measurements saved by other people in a shared folder.
       ms <- refresh_measurements(p$measurements, ctx$measurements)
       if (!identical(ms, ctx$measurements)) ctx$measurements <- ms
+      fl <- read_image_flags(p)
+      if (!identical(fl, ctx$flags)) ctx$flags <- fl
       imgs <- project_images(p)
       if (identical(imgs, known_images)) return()
       added <- setdiff(imgs, known_images)

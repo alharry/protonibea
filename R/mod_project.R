@@ -71,6 +71,7 @@ mod_project_server <- function(id, ctx, config) {
       })
       ctx$readers <- read_readers(p)
       ctx$links <- read_links(p)
+      ctx$flags <- read_image_flags(p)
       ctx$measurement_types <- tryCatch(read_measurement_types(p), error = function(e) {
         shiny::showNotification(paste("measurement_types.csv:", conditionMessage(e)),
                                 type = "error", duration = NULL)

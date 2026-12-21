@@ -26,6 +26,19 @@ mod_data_ui <- function(id) {
     bslib::card(
       bslib::card_header("All readings"),
       DT::DTOutput(ns("readings"))
+    ),
+    bslib::card(
+      bslib::card_header(
+        class = "d-flex justify-content-between align-items-center",
+        "Images to retake",
+        shiny::downloadButton(ns("dl_retakes"), "Download retake list CSV", class = "btn-sm")
+      ),
+      bslib::card_body(
+        htmltools::p(class = "small text-muted mb-0",
+                     "Poor photos flagged on the Measure or Annotate tab. Kept apart from the ",
+                     "data (in image_flags.csv) and not included in the export."),
+        DT::DTOutput(ns("retakes"))
+      )
     )
   )
 }
@@ -67,6 +80,26 @@ mod_data_server <- function(id, ctx) {
       content = function(file) {
         utils::write.csv(with_metadata(increments_table(readings())), file, row.names = FALSE,
                          na = "")
+      }
+    )
+
+    retakes <- shiny::reactive({
+      ctx$flags
+      p <- ctx$project
+      if (is.null(p)) retake_list(list(flags = "", links = "")) else retake_list(p)
+    })
+    output$retakes <- DT::renderDT({
+      DT::datatable(retakes(), rownames = FALSE,
+                    options = list(pageLength = 10, scrollX = TRUE, dom = "tip",
+                                   language = list(emptyTable = "No images flagged.")))
+    })
+    output$dl_retakes <- shiny::downloadHandler(
+      filename = function() {
+        p <- ctx$project
+        paste0(if (!is.null(p)) paste0(sanitize_name(p$name), "_"), "retake_list.csv")
+      },
+      content = function(file) {
+        utils::write.csv(retakes(), file, row.names = FALSE, na = "")
       }
     )
 
