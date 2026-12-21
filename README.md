@@ -57,7 +57,7 @@ my-study/
 ├── readers.csv       reader_id, name
 ├── image_links.csv   which fish and otolith each image shows (filled in by the app)
 ├── image_flags.csv   poor photos flagged for retaking (written by the app)
-├── images/           put otolith images here (subfolders allowed)
+├── images/           otolith images (subfolders allowed), or keep them elsewhere
 ├── readings/         one JSON file per reading (written by the app)
 └── exports/          tables and annotated images
 ```
@@ -69,8 +69,16 @@ my-study/
    kept; species, length and date are recognised under common names (e.g.
    `scientific_name`, `TL`/`FL`, `date`) as well as `species`, `length_mm`
    and `capture_date`.
-2. Copy images into `images/`. New images are noticed whenever you switch
-   tab (or press **Reload**).
+2. Point the project at your images: on the Project tab, **Images: change**
+   and choose the folder they're in (sub-folders are included). The app only
+   reads images, so they can stay where they are; there's no need to copy
+   large image folders. If the images folder sits near the project (e.g. both
+   on OneDrive), the path is stored relative to the project and works on
+   every computer; if another computer sees it somewhere else, use
+   **Find it…** there. Or, for a self-contained project, copy them into
+   `images/`. New images are noticed whenever you switch tab (or press
+   **Reload**).
+   From R: `set_images_folder(p, "~/OneDrive/otolith-photos/barra")`.
 3. Run `run_app("~/otoliths/my-study")`. Next time, `run_app()` reopens the
    last project and reader.
 

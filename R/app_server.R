@@ -26,7 +26,7 @@ app_server <- function(config) {
     })
 
     # Whenever the user changes tab, pick up readings saved by other people
-    # (e.g. in a shared folder) and images added to (or removed from) images/.
+    # (e.g. in a shared folder) and images added to (or removed from) the images folder.
     shiny::observeEvent(input$main, {
       ctx$status_rev <- (ctx$status_rev %||% 0) + 1
       p <- ctx$project
@@ -45,7 +45,7 @@ app_server <- function(config) {
       msg <- c(
         if (length(added)) sprintf("%d new image%s found", length(added),
                                    if (length(added) == 1) "" else "s"),
-        if (length(removed)) sprintf("%d image%s no longer in images/", length(removed),
+        if (length(removed)) sprintf("%d image%s no longer in the images folder", length(removed),
                                      if (length(removed) == 1) "" else "s")
       )
       if (length(added)) msg <- c(msg, "link new images on the Link tab")

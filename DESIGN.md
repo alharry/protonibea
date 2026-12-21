@@ -36,7 +36,7 @@ my-project/
 ├── readers.csv          the people who read otoliths
 ├── image_links.csv      which fish and otolith each image shows
 ├── image_flags.csv      images flagged as poor photos to retake (not data)
-├── images/              otolith images (subfolders allowed)
+├── images/              otolith images (subfolders allowed), unless kept elsewhere
 ├── measurement_types.csv  the measurements taken in this project
 ├── readings/            one JSON file per reading
 ├── measurements/        one JSON file per measured image
@@ -114,6 +114,25 @@ Each reader writes only their own reading files, so several people can work
 in the same shared folder without editing the same file. (The small shared
 files `image_links.csv`, `image_flags.csv` and `readers.csv` are the exception; edits there are
 rare.)
+
+## Images kept outside the project
+
+Images are often many GB and the app only reads them, so a project can point
+at the folder where they already are instead of copying them into `images/`.
+`protonibea.json`'s `images_folder` holds that folder, relative to the
+project when the two share a parent below the drive or users folder (e.g.
+`../../photos/barra` on a synced OneDrive, which then works on every
+computer), otherwise as an absolute path. A computer that sees the folder at
+another path keeps its own path in its settings (`images_folders`, keyed by
+project), so other computers are unaffected. Without `images_folder` the
+project's own `images/` is used, as before.
+
+Image names in links, readings, measurements and flags are paths within the
+images folder, so they stay valid when the project is pointed at a folder
+with the same layout. A missing external folder is reported on the Project
+tab (with **Find it…**, which saves a path for this computer only) and is
+never recreated; a missing `images/` is recreated as before. The project
+folder is no longer self-contained when images are kept elsewhere.
 
 ## Images to retake
 
@@ -485,6 +504,8 @@ R/
 ├── mod_measure.R    Shiny module: Measure tab (viewer, measurements, plot, checks)
 ├── measure_plot.R   plot data, fitted line and prediction band, measurement checks
 ├── species.R        species library: built-in and shared species, project species
+├── images_folder.R  where a project's images are (own images/ or elsewhere)
+├── flags.R          images flagged for retaking
 ├── mod_species.R    Shiny module: Species tab
 ├── mod_chooser.R    Shiny module: measurement chooser (Measure and Species tabs)
 ├── mod_images.R     Shiny module: image list, navigation (Measure and Annotate sidebars)

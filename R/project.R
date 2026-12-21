@@ -53,9 +53,15 @@ is_project <- function(path) {
 #' Open a protonibea project
 #'
 #' @param path Project folder.
+#' The images can be in the project's own `images/` folder or in a folder
+#' elsewhere (see [set_images_folder()]); the app only reads them.
+#'
+#' @param path Project folder.
 #' @return A project: a list of paths (`root`, `images`, `readings`,
-#'   `exports`, `metadata`, `readers`, `links`, `flags`), the project `name` and its
-#'   `species` ID (`NA` if not set; see [set_project_species()]).
+#'   `exports`, `metadata`, `readers`, `links`, `flags`), the project `name`,
+#'   its `species` ID (`NA` if not set; see [set_project_species()]),
+#'   `images_external` (`TRUE` if the images are outside the project) and
+#'   `images_found` (`FALSE` if that folder can't be found on this computer).
 #' @export
 open_project <- function(path) {
   if (!is_project(path)) {
@@ -66,8 +72,9 @@ open_project <- function(path) {
   cfg <- jsonlite::fromJSON(file.path(root, "protonibea.json"))
   # Put back any of the project's folders that have been deleted or moved,
   # so the app and exports always have somewhere to look and write.
+  images <- resolve_images_folder(root, cfg$images_folder)
   restored <- character()
-  for (d in c("images", "readings")) {
+  for (d in c(if (!images$external) "images", "readings")) {
     if (!dir.exists(file.path(root, d)) && dir.create(file.path(root, d))) {
       restored <- c(restored, d)
     }
@@ -77,7 +84,9 @@ open_project <- function(path) {
   structure(list(
     root = root,
     name = cfg$name %||% basename(root),
-    images = file.path(root, "images"),
+    images = images$path,
+    images_external = images$external,
+    images_found = dir.exists(images$path),
     readings = file.path(root, "readings"),
     measurements = file.path(root, "measurements"),
     exports = file.path(root, "exports"),

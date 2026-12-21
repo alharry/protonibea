@@ -11,8 +11,10 @@ open_project(path)
 }
 \value{
 A project: a list of paths (\code{root}, \code{images}, \code{readings},
-\code{exports}, \code{metadata}, \code{readers}, \code{links}, \code{flags}), the project \code{name} and its
-\code{species} ID (\code{NA} if not set; see \code{\link[=set_project_species]{set_project_species()}}).
+\code{exports}, \code{metadata}, \code{readers}, \code{links}, \code{flags}), the project \code{name},
+its \code{species} ID (\code{NA} if not set; see \code{\link[=set_project_species]{set_project_species()}}),
+\code{images_external} (\code{TRUE} if the images are outside the project) and
+\code{images_found} (\code{FALSE} if that folder can't be found on this computer).
 }
 \description{
 Open a protonibea project

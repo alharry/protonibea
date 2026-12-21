@@ -113,13 +113,22 @@ mod_project_server <- function(id, ctx, config) {
           type = "warning", duration = NULL)
       }
 
-      key <- substr(gsub("[^a-z0-9]", "", tolower(hash_string(p$root))), 1, 10)
+      if (!p$images_found) {
+        shiny::showNotification(
+          paste0("The images folder can't be found on this computer: ", p$images,
+                 ". Use Find it\u2026 on the Project tab."),
+          type = "warning", duration = NULL)
+      }
+
+      # The images folder is part of the key, so pointing the project at
+      # another folder serves the new one.
+      key <- substr(gsub("[^a-z0-9]", "", tolower(hash_string(paste(p$root, p$images)))), 1, 10)
       ctx$img_prefix <- paste0("pn-img-", key)
       ctx$cache_dir <- file.path(tempdir(), "protonibea-cache", key)
       dir.create(ctx$cache_dir, recursive = TRUE, showWarnings = FALSE)
       ctx$cache_prefix <- paste0("pn-cache-", key)
       served <- tryCatch({
-        shiny::addResourcePath(ctx$img_prefix, p$images)
+        shiny::addResourcePath(ctx$img_prefix, if (p$images_found) p$images else ctx$cache_dir)
         shiny::addResourcePath(ctx$cache_prefix, ctx$cache_dir)
         TRUE
       }, error = function(e) {
@@ -311,7 +320,8 @@ mod_project_server <- function(id, ctx, config) {
         shiny::showNotification(
           htmltools::tagList(
             "Project created. Next: import your fish metadata (Link tab \u2192 ",
-            htmltools::strong("Import metadata\u2026"), "), then copy images into ",
+            htmltools::strong("Import metadata\u2026"), "), then point the project at your ",
+            "images (", htmltools::strong("Images: change"), " above) or copy them into ",
             htmltools::code("images/"), "."
           ),
           duration = 15)
@@ -394,9 +404,124 @@ mod_project_server <- function(id, ctx, config) {
         class = "mb-3",
         htmltools::h4(class = "mb-1", p$name),
         htmltools::tags$code(class = "small", p$root),
-        htmltools::div(class = "small mt-1", shiny::uiOutput(ns("species_info"), inline = TRUE))
+        htmltools::div(class = "small mt-1", shiny::uiOutput(ns("species_info"), inline = TRUE)),
+        htmltools::div(class = "small mt-1", images_info(p))
       )
     })
+
+    # The images folder ------------------------------------------------------------
+    images_info <- function(p) {
+      if (!p$images_found) {
+        return(htmltools::div(
+          class = "alert alert-warning py-2 mb-0 mt-1",
+          shiny::icon("triangle-exclamation"), " Images folder not found on this computer: ",
+          htmltools::tags$code(class = "text-break", p$images), " ",
+          shiny::actionLink(ns("img_find"), "Find it\u2026"), " \u00b7 ",
+          shiny::actionLink(ns("img_change"), "use another folder")
+        ))
+      }
+      htmltools::tagList(
+        "Images: ",
+        if (p$images_external) htmltools::tags$code(class = "text-break", p$images)
+        else htmltools::span(htmltools::code("images/"), " in the project"),
+        " ", shiny::actionLink(ns("img_change"), "change")
+      )
+    }
+
+    img <- shiny::reactiveValues(dir = NULL, this_computer = FALSE)
+
+    show_images_dialog <- function(this_computer) {
+      p <- ctx$project
+      img$this_computer <- this_computer
+      start <- if (p$images_found) p$images else {
+        d <- p$images
+        while (!dir.exists(d) && dirname(d) != d) d <- dirname(d)
+        if (dir.exists(d)) d else dirname(p$root)
+      }
+      img$dir <- normalizePath(start, winslash = "/", mustWork = FALSE)
+      shiny::showModal(shiny::modalDialog(
+        title = if (this_computer) "Find the images folder" else "Images folder",
+        size = "l", easyClose = TRUE,
+        htmltools::p(
+          if (this_computer) htmltools::tagList(
+            "The project's images folder isn't at ", htmltools::code(p$images),
+            " on this computer. Find the same folder here; the path is remembered on this ",
+            "computer only, so other computers are unaffected.")
+          else htmltools::tagList(
+            "Images can stay where they are: the app only reads them, so there's no need ",
+            "to copy them into the project. Choose the folder that holds them (sub-folders ",
+            "are included). Links and readings refer to each image by its path within ",
+            "this folder, so the folder should keep the same layout.")
+        ),
+        shiny::uiOutput(ns("img_body")),
+        footer = shiny::uiOutput(ns("img_footer"),
+                                 class = "d-flex gap-2 align-items-center w-100")
+      ))
+    }
+    shiny::observeEvent(input$img_change, show_images_dialog(FALSE))
+    shiny::observeEvent(input$img_find, show_images_dialog(TRUE))
+    shiny::observeEvent(input$img_nav, {
+      d <- input$img_nav
+      if (dir.exists(d)) img$dir <- normalizePath(d, winslash = "/")
+    })
+    shiny::observeEvent(input$img_up, img$dir <- dirname(img$dir))
+
+    # Images in the folder being looked at, and how many linked images it has.
+    img_scan <- shiny::reactive({
+      dir <- img$dir
+      shiny::req(dir)
+      files <- folder_images(dir)
+      linked <- ctx$links$image %||% character()
+      if (is.null(files)) return(list(n = NA, linked = NA, n_linked = length(linked)))
+      list(n = length(files), linked = sum(linked %in% files), n_linked = length(linked))
+    })
+
+    output$img_body <- shiny::renderUI({
+      dir <- img$dir
+      shiny::req(dir)
+      folder_browser_body(dir, ns, nav_id = "img_nav", up_id = "img_up", height = "40vh")
+    })
+
+    output$img_footer <- shiny::renderUI({
+      dir <- img$dir
+      shiny::req(dir)
+      sc <- img_scan()
+      if (is.na(sc$n)) {
+        msg <- "Too many sub-folders to count the images here."
+      } else {
+        msg <- sprintf("%d image%s here (with sub-folders)", sc$n, if (sc$n == 1) "" else "s")
+      }
+      if (!is.na(sc$n) && sc$n_linked) {
+        msg <- paste0(msg, sprintf("; %d of %d linked images found", sc$linked, sc$n_linked))
+      }
+      p <- ctx$project
+      default <- !img$this_computer && !is.null(p) && p$images_external
+      htmltools::tagList(
+        htmltools::span(class = paste("me-auto small", if (isTRUE(sc$n_linked && sc$linked < sc$n_linked))
+                                        "text-warning-emphasis" else "text-muted"), msg),
+        if (default) shiny::actionButton(ns("img_default"), "Use images/ in the project",
+                                         class = "btn-outline-secondary"),
+        shiny::modalButton("Cancel"),
+        shiny::actionButton(ns("img_use"), "Use this folder", icon = shiny::icon("check"),
+                            class = "btn-primary") |>
+          disable_if(isTRUE(sc$n == 0))
+      )
+    })
+
+    set_images <- function(path) {
+      p <- ctx$project
+      res <- tryCatch(set_images_folder(p, path, this_computer = img$this_computer),
+                      error = function(e) {
+                        shiny::showNotification(conditionMessage(e), type = "error")
+                        NULL
+                      })
+      if (is.null(res)) return()
+      shiny::removeModal()
+      open(p$root)
+      shiny::showNotification(paste("Images folder set to", res$images))
+    }
+    shiny::observeEvent(input$img_use, set_images(img$dir))
+    shiny::observeEvent(input$img_default, set_images(NULL))
     output$species_info <- shiny::renderUI({
       ctx$species_rev
       s <- read_species(ctx$species)
@@ -459,10 +584,10 @@ mod_project_server <- function(id, ctx, config) {
                    "they can't be annotated until linked"),
         check_item(ck$links_unknown_fish, "image(s) linked to a fish not in metadata.csv",
                    "add the fish to metadata.csv or relink"),
-        check_item(ck$links_missing_image, "linked image(s) missing from images/",
+        check_item(ck$links_missing_image, "linked image(s) missing from the images folder",
                    "restore the file or unlink it"),
         check_item(ck$readings_missing_image, "reading(s) whose image is missing",
-                   "restore the image file to images/"),
+                   "restore the image file to the images folder"),
         check_item(ck$fish_without_images, "fish with no images yet",
                    "fine if still to be imaged"),
         check_item(measure_checks(), "measurement check(s)",
@@ -584,7 +709,7 @@ welcome_ui <- function(ns) {
                "Click Open project\u2026 to find an existing project, or New project\u2026 to set one up."),
           step(2, "Add your fish and images, and link them",
                "Import your fish metadata on the Link tab (a CSV with a fish_id column), ",
-               "copy images into the images/ folder, then link each image to its fish."),
+               "point the project at your images folder (or copy them into images/), then link each image to its fish."),
           step(3, "Choose your name and start annotating",
                "Only linked images can be annotated.")
         ),
