@@ -117,7 +117,12 @@ check_examples <- function(x) {
 #' @export
 species_examples <- function(species) {
   ex <- check_examples(species$examples)
-  dirs <- c(species$path, file.path(builtin_species_dir(), species$id))
+  builtin <- file.path(builtin_species_dir(), species$id)
+  # A copy saved before the built-in species had example images lists none.
+  if (!nrow(ex) && nzchar(species$id %||% "") && file.exists(file.path(builtin, "species.json"))) {
+    ex <- check_examples(jsonlite::fromJSON(file.path(builtin, "species.json"))$examples)
+  }
+  dirs <- c(species$path, builtin)
   path <- vapply(ex$file, function(f) {
     hit <- file.path(dirs, f)
     hit <- hit[file.exists(hit)]
@@ -316,15 +321,19 @@ set_project_species <- function(project, id) {
 #' Do two measurement lists match?
 #'
 #' Compares the measurements, their kinds and units, and which are required
-#' and the reference; order, labels and descriptions are ignored.
+#' and the reference; order is ignored. Labels and descriptions are compared
+#' too when `wording = TRUE`.
 #'
 #' @param a,b Measurement type data frames.
+#' @param wording Also compare labels and descriptions.
 #' @export
-same_measurement_types <- function(a, b) {
+same_measurement_types <- function(a, b, wording = FALSE) {
   if (is.null(a) || is.null(b)) return(FALSE)
   key <- function(d) {
     d <- check_measurement_types(d)
-    sort(paste(d$id, d$kind, d$unit, d$required, d$reference, sep = "|"))
+    k <- paste(d$id, d$kind, d$unit, d$required, d$reference, sep = "|")
+    if (wording) k <- paste(k, d$label, d$description %||% "", sep = "|")
+    sort(k)
   }
   identical(key(a), key(b))
 }

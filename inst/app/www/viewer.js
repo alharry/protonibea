@@ -457,14 +457,34 @@
 
   if (window.Shiny) {
     Shiny.addCustomMessageHandler('pn-viewer', handle);
-    // The app has stopped: say so, and close the tab if the browser allows it.
-    Shiny.addCustomMessageHandler('pn-quit', (msg) => {
+    // Quit: show at once that it is closing. The server sends 'pn-quit' and
+    // then stops; on some computers (Windows) it can stop before that message
+    // arrives, so a dropped connection after Quit means the same thing.
+    let quitting = false;
+    const showClosed = (msg) => {
       document.body.innerHTML =
         '<div style="font-family: system-ui, sans-serif; text-align: center; margin-top: 20vh;">' +
         '<h2>protonibea has closed</h2>' +
         '<p style="color: #6c757d;">All your work is saved. You can close this tab.</p></div>';
       setTimeout(() => window.close(), 300);
+    };
+    document.addEventListener('click', (e) => {
+      const btn = e.target.closest && e.target.closest('#quit');
+      if (!btn || quitting) return;
+      quitting = true;
+      // Let Shiny's own click handler send the input first.
+      setTimeout(() => {
+        btn.disabled = true;
+        btn.textContent = 'Closing\u2026';
+      }, 0);
     });
+    Shiny.addCustomMessageHandler('pn-quit', showClosed);
+    Shiny.addCustomMessageHandler('pn-quit-failed', (msg) => {
+      quitting = false;
+      const btn = document.getElementById('quit');
+      if (btn) { btn.disabled = false; btn.textContent = 'Quit'; }
+    });
+    $(document).on('shiny:disconnected', () => { if (quitting) showClosed(); });
     Shiny.addCustomMessageHandler('pn-disable', (msg) => {
       const el = document.getElementById(msg.id);
       if (el) el.disabled = !!msg.disabled;

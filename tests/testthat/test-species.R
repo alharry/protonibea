@@ -87,6 +87,8 @@ test_that("measurement lists are compared ignoring order and wording", {
   b <- a[rev(seq_len(nrow(a))), ]
   b$description <- "different"
   expect_true(same_measurement_types(a, b))
+  expect_false(same_measurement_types(a, b, wording = TRUE))
+  expect_true(same_measurement_types(a, a[rev(seq_len(nrow(a))), ], wording = TRUE))
   b$required[b$id == "dorsal_radius"] <- TRUE
   expect_false(same_measurement_types(a, b))
   expect_false(same_measurement_types(a, NULL))
@@ -111,6 +113,16 @@ test_that("example images are found, and travel with edited copies", {
   expect_equal(saved$examples$file, "examples/whole_proximal.jpg")
   expect_true(file.exists(file.path(folder, s$id, "examples", "whole_proximal.jpg")))
   expect_true(startsWith(species_examples(saved)$path, folder))
+
+  # A shared copy saved before the built-in species had images uses the built-in ones.
+  old <- new_dir()
+  s0 <- s
+  s0$examples <- s0$examples[0, ]
+  s0 <- write_species(s0, folder = old)
+  expect_false(file.exists(file.path(old, s$id, "examples")))
+  ex0 <- species_examples(read_species(s$id, folder = old))
+  expect_equal(nrow(ex0), 1)
+  expect_true(file.exists(ex0$path))
 
   # Species without examples, and examples whose file is missing.
   expect_equal(nrow(species_examples(read_species("lates_calcarifer", folder = NULL))), 0)

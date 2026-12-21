@@ -223,7 +223,8 @@ mod_measure_server <- function(id, ctx) {
       sp <- species_now()
       ty <- types()
       if (is.null(sp) || is.null(ty)) return(NULL)
-      if (is.null(sp$measurement_types) || same_measurement_types(ty, sp$measurement_types)) {
+      if (is.null(sp$measurement_types) || same_measurement_types(ty, sp$measurement_types,
+                                                                   wording = TRUE)) {
         return(htmltools::div(class = "small text-muted mb-2",
                               shiny::icon("fish"), " ", sp$common_name, " defaults"))
       }

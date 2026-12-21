@@ -298,7 +298,8 @@ mod_species_server <- function(id, ctx) {
           ),
           htmltools::p(class = "small text-muted mt-1 mb-2",
             "New projects of this species start with this list. A project keeps its own ",
-            "copy, so changes here don't alter projects already measuring."),
+            "copy: the open project follows changes here if it was using this list ",
+            "unchanged; other projects can be reset to it on the Measure tab."),
           htmltools::tags$table(
             class = "table table-sm align-middle",
             htmltools::tags$thead(htmltools::tags$tr(
@@ -335,7 +336,7 @@ mod_species_server <- function(id, ctx) {
       set_project_species(p, s$id)
       ctx$species <- s$id
       ty <- ctx$measurement_types
-      msg <- if (!is.null(ty) && !same_measurement_types(ty, s$measurement_types)) {
+      msg <- if (!is.null(ty) && !same_measurement_types(ty, s$measurement_types, wording = TRUE)) {
         paste0("This project already has its own list of measurements. To use the ",
                s$common_name, " defaults, press Reset to species defaults on the Measure tab.")
       } else ""
@@ -394,13 +395,56 @@ mod_species_server <- function(id, ctx) {
       chooser$open(ty, title = paste(s$common_name, "default measurements"),
                    intro = "New projects of this species start with this list.",
                    on_save = function(ty) {
+                     old <- s$measurement_types
                      s$measurement_types <- ty
                      ok <- save_species(s)
-                     if (ok) notify(sprintf("%s: %d default measurements.", s$common_name,
-                                            nrow(ty)), "message")
+                     if (ok) {
+                       notify(sprintf("%s: %d default measurements.", s$common_name,
+                                      nrow(ty)), "message")
+                       follow_defaults(s, old, ty)
+                     }
                      ok
                    })
     }))
+
+    # After the defaults change, the open project of this species follows them
+    # if it was using them unchanged; if it has its own list, offer the new one.
+    follow_defaults <- function(s, old, new) {
+      p <- ctx$project
+      proj <- ctx$measurement_types
+      if (is.null(p) || !identical(ctx$species, s$id) || is.null(proj)) return()
+      if (same_measurement_types(proj, new, wording = TRUE)) return()
+      if (same_measurement_types(proj, old, wording = TRUE)) {
+        ok <- tryCatch({ write_measurement_types(p, new); TRUE },
+                       error = function(e) { notify(conditionMessage(e), "error"); FALSE })
+        if (ok) {
+          ctx$measurement_types <- read_measurement_types(p)
+          notify(paste0("This project (", p$name, ") was using the ", s$common_name,
+                        " defaults, so it now uses the new list."), "message")
+        }
+        return()
+      }
+      shiny::showNotification(
+        htmltools::tagList(
+          "This project (", p$name, ") has its own list of measurements, so it is ",
+          "unchanged. ", shiny::actionLink(ns("apply_defaults"), "Use the new defaults here"),
+          " (values already taken are kept)."
+        ),
+        duration = 15, type = "message", id = ns("apply_note")
+      )
+    }
+    shiny::observeEvent(input$apply_defaults, {
+      shiny::removeNotification(ns("apply_note"))
+      p <- ctx$project
+      s <- read_species(ctx$species)
+      if (is.null(p) || is.null(s) || is.null(s$measurement_types)) return()
+      ok <- tryCatch({ write_measurement_types(p, s$measurement_types); TRUE },
+                     error = function(e) { notify(conditionMessage(e), "error"); FALSE })
+      if (ok) {
+        ctx$measurement_types <- read_measurement_types(p)
+        notify(paste("This project now uses the", s$common_name, "defaults."), "message")
+      }
+    })
 
     # New species -------------------------------------------------------------------
     shiny::observeEvent(input$new, with_folder(function() {

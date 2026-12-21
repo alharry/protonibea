@@ -161,8 +161,11 @@ tetradactylum*), each with a starter list to check and edit.
   `scientific_name` or common-name columns) when it is opened; change it
   with **Use for this project**.
 - A project copies its species' list the first time it is measured and
-  keeps its own copy, so later edits to the species don't change projects
-  already measuring.
+  keeps its own copy. When you edit the species' list, the open project
+  follows it if it was still using the species' list unchanged; if it has
+  its own adjustments, it is left alone and you're offered **Use the new
+  defaults here** (or use **reset to species defaults** on the Measure tab
+  later). Other projects keep their lists until they're reset.
 - Edits are saved in a **shared species folder** that you choose once per
   computer, ideally one the whole team can reach (e.g. on OneDrive). A
   species there replaces the built-in one with the same name, and app

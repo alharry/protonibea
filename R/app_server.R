@@ -53,7 +53,20 @@ app_server <- function(config) {
     }, ignoreInit = TRUE)
 
     shiny::observeEvent(input$quit, {
-      annotate$flush_pending()
+      saved <- tryCatch({
+        annotate$flush_pending()
+        TRUE
+      }, error = function(e) {
+        shiny::showNotification(
+          paste0("Couldn't save the last changes, so protonibea is still running: ",
+                 conditionMessage(e)),
+          type = "error", duration = NULL)
+        FALSE
+      })
+      if (!saved) {
+        session$sendCustomMessage("pn-quit-failed", list())
+        return()
+      }
       session$sendCustomMessage("pn-quit", list())
       session$onFlushed(function() shiny::stopApp(), once = TRUE)
     })

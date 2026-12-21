@@ -4,12 +4,15 @@
 \alias{same_measurement_types}
 \title{Do two measurement lists match?}
 \usage{
-same_measurement_types(a, b)
+same_measurement_types(a, b, wording = FALSE)
 }
 \arguments{
 \item{a, b}{Measurement type data frames.}
+
+\item{wording}{Also compare labels and descriptions.}
 }
 \description{
 Compares the measurements, their kinds and units, and which are required
-and the reference; order, labels and descriptions are ignored.
+and the reference; order is ignored. Labels and descriptions are compared
+too when \code{wording = TRUE}.
 }

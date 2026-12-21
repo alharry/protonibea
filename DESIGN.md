@@ -449,6 +449,11 @@ folder), `species_measurement_types(id)` and `guess_species(metadata)`.
 * The project keeps its own copy of the list in `measurement_types.csv`, so
   a project still opens for someone without the shared species folder, and
   later edits to the species don't change measurements already taken.
+* Editing a species' list on the Species tab updates the open project too
+  when its list matched the old defaults exactly (labels and descriptions
+  included); otherwise a notification offers to use the new defaults. The
+  Measure tab's "Differs from the defaults" note compares wording as well,
+  so label and description edits can be brought across.
 * First use of the Measure tab copies the species' list and doesn't
   prompt. Without a species, the current chooser opens as now.
 * The Measure tab's **Choose...** becomes **Adjust for this project**: the
