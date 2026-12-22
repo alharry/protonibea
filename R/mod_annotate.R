@@ -277,7 +277,19 @@ mod_annotate_server <- function(id, ctx, nav) {
     })
 
     # Reading ------------------------------------------------------------------
-    shiny::observeEvent(list(ctx$project, ctx$image, ctx$reader), {
+    # Loading has priority over the observers below, which also run when the
+    # image changes: they must see the new image's reading, not write the new
+    # image's measurement or fish into the previous reading. current_reading()
+    # guards against that too.
+    current_reading <- function() {
+      r <- reading()
+      if (is.null(r) || !identical(r$image, ctx$image) || !identical(r$reader, ctx$reader)) {
+        return(NULL)
+      }
+      r
+    }
+
+    shiny::observeEvent(list(ctx$project, ctx$image, ctx$reader), priority = 10, {
       active(NULL)
       history(list())
       saved_at(NULL)
@@ -305,7 +317,7 @@ mod_annotate_server <- function(id, ctx, nav) {
 
     # The image's scale, core or reference radius changed on the Measure tab.
     shiny::observeEvent(measurement(), {
-      r <- reading()
+      r <- current_reading()
       if (is.null(r)) return()
       new <- apply_measurement(r, measurement(), ctx$measurement_types)
       if (!identical(new, r)) commit(new, undoable = FALSE)
@@ -313,7 +325,7 @@ mod_annotate_server <- function(id, ctx, nav) {
 
     # Keep the reading's fish details in step with the image link.
     shiny::observeEvent(link(), {
-      r <- reading()
+      r <- current_reading()
       lk <- link()
       if (is.null(r) || is.null(lk)) return()
       if (identical(r$fish_id, lk$fish_id) && identical(r$otolith, lk$otolith) &&
