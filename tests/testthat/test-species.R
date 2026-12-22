@@ -17,6 +17,8 @@ test_that("the built-in species are listed", {
   s <- read_species("lates_calcarifer", folder = NULL)
   expect_equal(s$common_name, "Barramundi")
   expect_equal(s$preparation, "section")
+  expect_equal(s$measurement_types$id,
+               c("ventral_radius", "alternative_axis", "otolith_weight"))
   expect_equal(reference_type(s$measurement_types)$id, "ventral_radius")
   expect_null(read_species("no_such_fish", folder = NULL))
   expect_null(read_species(NA, folder = NULL))
@@ -29,7 +31,7 @@ test_that("species saved to the shared folder replace built-in ones", {
   s <- read_species("lates_calcarifer", folder = folder)
   s$notes <- "Our notes"
   s$other_names <- "barra"
-  s$measurement_types <- s$measurement_types[s$measurement_types$id != "dorsal_radius", ]
+  s$measurement_types <- s$measurement_types[s$measurement_types$id != "otolith_weight", ]
   out <- write_species(s, folder = folder)
   expect_equal(out$source, "shared")
   expect_equal(out$other_names, "barra")
@@ -39,7 +41,7 @@ test_that("species saved to the shared folder replace built-in ones", {
   expect_true(lib$edited[lib$id == "lates_calcarifer"])
   back <- read_species("lates_calcarifer", folder = folder)
   expect_equal(back$notes, "Our notes")
-  expect_false("dorsal_radius" %in% back$measurement_types$id)
+  expect_false("otolith_weight" %in% back$measurement_types$id)
 
   expect_true(remove_shared_species("lates_calcarifer", folder = folder))
   expect_equal(read_species("lates_calcarifer", folder = folder)$source, "built-in")
@@ -57,7 +59,7 @@ test_that("new species start from a starter list or another species", {
   expect_equal(copy$common_name, "Lutjanus sebae")
   expect_equal(copy$preparation, "section")
   expect_equal(copy$axis_notes, "")
-  expect_true("section_height" %in% copy$measurement_types$id)
+  expect_true("alternative_axis" %in% copy$measurement_types$id)
   expect_error(new_species(" "), "scientific name")
 })
 
@@ -101,6 +103,12 @@ test_that("bluenose salmon defaults to whole otoliths with a posterodorsal refer
   expect_equal(reference_type(s$measurement_types)$id, "posterodorsal_radius")
 })
 
+test_that("barramundi has an example image", {
+  ex <- species_examples(read_species("lates_calcarifer", folder = NULL))
+  expect_equal(nrow(ex), 1)
+  expect_true(file.exists(ex$path))
+})
+
 test_that("example images are found, and travel with edited copies", {
   s <- read_species("eleutheronema_tetradactylum", folder = NULL)
   ex <- species_examples(s)
@@ -125,7 +133,7 @@ test_that("example images are found, and travel with edited copies", {
   expect_true(file.exists(ex0$path))
 
   # Species without examples, and examples whose file is missing.
-  expect_equal(nrow(species_examples(read_species("lates_calcarifer", folder = NULL))), 0)
+  expect_equal(nrow(species_examples(read_species("polydactylus_macrochir", folder = NULL))), 0)
   s$examples <- data.frame(file = "nope.jpg", caption = "")
   s$path <- folder
   expect_equal(nrow(species_examples(s)), 0)

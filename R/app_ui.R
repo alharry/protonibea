@@ -20,6 +20,7 @@ app_ui <- function(config) {
           shortcut("a", "annulus"), shortcut("k", "check"),
           shortcut("z", "undo"), shortcut("f", "fit image"),
           shortcut("+ / \u2212", "zoom"),
+          shortcut("l", "magnifier on / off (shift + scroll changes its zoom)"),
           shortcut("\u2190 / \u2192", "previous / next image"),
           htmltools::p(class = "mt-2 mb-0",
                        "Right-click or shift-click removes the nearest mark or vertex.")

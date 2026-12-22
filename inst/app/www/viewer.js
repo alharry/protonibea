@@ -8,6 +8,22 @@
   const viewers = {};
   const pending = {};
 
+  // The magnifier is on or off for all viewers (both tabs), so it stays as
+  // set when changing image or tab.
+  const loupe = { on: false, mag: 3 };
+  const LOUPE_MAGS = [2, 3, 4, 6, 8, 10];
+  function setLoupe(on) {
+    loupe.on = !!on;
+    Object.values(viewers).forEach((v) => {
+      v.el.classList.toggle('pn-loupe-on', loupe.on);
+      v.drawOverlay();
+    });
+    document.querySelectorAll('.pn-loupe-btn').forEach((b) => {
+      b.classList.toggle('active', loupe.on);
+      b.setAttribute('aria-pressed', loupe.on ? 'true' : 'false');
+    });
+  }
+
   const COLORS = {
     core: '#ff3b30',
     edge: '#00c7ff',
@@ -150,8 +166,13 @@
       c.setTransform(dpr, 0, 0, dpr, 0, 0);
       c.clearRect(0, 0, this.w, this.h);
       if (!this.img) return;
+      this.drawMarks(c, (p) => this.toScreen(p.x, p.y));
+      this.drawLoupe(c);
+    }
+
+    // Draw the marks, with S mapping image to canvas coordinates.
+    drawMarks(c, S) {
       const m = this.marks;
-      const S = (p) => this.toScreen(p.x, p.y);
 
       // Scale bar
       const sp = m.scale.points.map(S);
@@ -218,6 +239,55 @@
       });
 
       if (m.core) this.cross(c, S(m.core), COLORS.core, 9);
+    }
+
+    // The magnifier: a circle centred on the cursor showing the image (at
+    // full resolution, with the display filters) and the marks, magnified.
+    // Clicks land at its centre, where the crosshair is.
+    drawLoupe(c) {
+      const q = this.cursor;
+      if (!loupe.on || !q || (this.drag && this.drag.moved)) return;
+      const R = Math.max(50, Math.min(110, this.w / 5, this.h / 5));
+      const L = Math.min(this.scale * loupe.mag, 200);
+      const ci = this.toImage(q.x, q.y);
+      const S = (p) => ({ x: q.x + (p.x - ci.x) * L, y: q.y + (p.y - ci.y) * L });
+
+      c.save();
+      c.beginPath();
+      c.arc(q.x, q.y, R, 0, 2 * Math.PI);
+      c.clip();
+      c.fillStyle = '#15171a';
+      c.fillRect(q.x - R, q.y - R, 2 * R, 2 * R);
+      const f = this.imgCanvas.style.filter;
+      if (f && 'filter' in c) c.filter = f;
+      c.imageSmoothingEnabled = L < 3;
+      c.drawImage(this.img, q.x - ci.x * L, q.y - ci.y * L,
+        this.img.naturalWidth * L, this.img.naturalHeight * L);
+      if ('filter' in c) c.filter = 'none';
+      this.drawMarks(c, S);
+
+      // Crosshair, with a gap at the centre so the target pixel stays visible.
+      const g = 4, a = 14;
+      [[-1, 0], [1, 0], [0, -1], [0, 1]].forEach(([dx, dy]) => {
+        const p0 = { x: q.x + dx * g, y: q.y + dy * g };
+        const p1 = { x: q.x + dx * (g + a), y: q.y + dy * (g + a) };
+        c.lineCap = 'butt';
+        c.strokeStyle = 'rgba(0, 0, 0, 0.8)'; c.lineWidth = 3;
+        c.beginPath(); c.moveTo(p0.x, p0.y); c.lineTo(p1.x, p1.y); c.stroke();
+        c.strokeStyle = '#ffffff'; c.lineWidth = 1;
+        c.beginPath(); c.moveTo(p0.x, p0.y); c.lineTo(p1.x, p1.y); c.stroke();
+      });
+      c.restore();
+
+      // Rim and magnification.
+      c.beginPath();
+      c.arc(q.x, q.y, R, 0, 2 * Math.PI);
+      c.strokeStyle = 'rgba(0, 0, 0, 0.75)'; c.lineWidth = 4; c.stroke();
+      c.strokeStyle = 'rgba(255, 255, 255, 0.9)'; c.lineWidth = 1.5; c.stroke();
+      c.font = '12px system-ui, sans-serif';
+      c.textAlign = 'center';
+      this.label(c, loupe.mag + '\u00d7', { x: q.x, y: q.y + R - 8 }, '#ffffff');
+      c.textAlign = 'start';
     }
 
     updateInfo() {
@@ -358,7 +428,12 @@
       el.addEventListener('mousemove', (e) => {
         this.cursor = this.pos(e);
         this.updateInfo();
-        if (this.mode === 'transect' || this.mode === 'measure') this.drawOverlay();
+        if (loupe.on || this.mode === 'transect' || this.mode === 'measure') {
+          // At most one redraw per frame.
+          if (!this.frame) {
+            this.frame = requestAnimationFrame(() => { this.frame = null; this.drawOverlay(); });
+          }
+        }
       });
       el.addEventListener('mouseleave', () => {
         this.cursor = null;
@@ -373,6 +448,19 @@
 
       el.addEventListener('wheel', (e) => {
         e.preventDefault();
+        // Shift + wheel changes the magnifier (some systems turn shift +
+        // wheel into sideways scrolling, so take either direction).
+        if (loupe.on && e.shiftKey) {
+          const d = e.deltaY || e.deltaX;
+          if (!d) return;
+          const now = Date.now();
+          if (now - (this.lastMag || 0) < 120) return;
+          this.lastMag = now;
+          const i = LOUPE_MAGS.indexOf(loupe.mag);
+          loupe.mag = LOUPE_MAGS[Math.max(0, Math.min(LOUPE_MAGS.length - 1, i + (d < 0 ? 1 : -1)))];
+          this.drawOverlay();
+          return;
+        }
         const p = this.pos(e);
         const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
         this.userMoved = true;
@@ -414,6 +502,7 @@
       v.selectMode('annulus');
     }
     if (e.key === 'f') { v.userMoved = false; v.fit(); return; }
+    if (!mod && e.key === 'l') { setLoupe(!loupe.on); return; }
     if (e.key === '+' || e.key === '=') { v.zoomAt(v.w / 2, v.h / 2, 1.25); return; }
     if (e.key === '-' || e.key === '_') { v.zoomAt(v.w / 2, v.h / 2, 0.8); return; }
     if (['ArrowLeft', 'ArrowRight'].includes(e.key)) e.preventDefault();
@@ -446,10 +535,17 @@
     });
   });
 
+  // Magnifier buttons on the viewer toolbars.
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest && e.target.closest('.pn-loupe-btn');
+    if (b) setLoupe(!loupe.on);
+  });
+
   function init() {
     document.querySelectorAll('.pn-viewer').forEach((el) => {
       if (viewers[el.id]) return;
       viewers[el.id] = new OtolithViewer(el);
+      el.classList.toggle('pn-loupe-on', loupe.on);
       (pending[el.id] || []).forEach(handle);
       delete pending[el.id];
     });

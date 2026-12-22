@@ -38,6 +38,15 @@ viewer_dependency <- function() {
   )
 }
 
+# Turns the magnifier on and off; handled in the browser (viewer.js).
+loupe_button <- function() {
+  htmltools::tags$button(
+    type = "button", class = "btn btn-default btn-sm pn-loupe-btn", `aria-pressed` = "false",
+    title = "Magnifier (l); shift + scroll wheel changes its zoom",
+    shiny::icon("magnifying-glass-plus")
+  )
+}
+
 viewer_output <- function(id, mode_input = NULL, modes = NULL,
                           help = paste("Scroll to zoom \u00b7 drag to pan \u00b7 Enter or double-click",
                                        "ends a transect \u00b7 right-click removes")) {
@@ -89,6 +98,7 @@ mod_annotate_ui <- function(id) {
                             class = "btn-sm", title = "Undo (z)"),
         shiny::actionButton(ns("fit"), NULL, icon = shiny::icon("expand"),
                             class = "btn-sm", title = "Fit image (f)"),
+        loupe_button(),
         shiny::actionButton(ns("clear"), NULL, icon = shiny::icon("trash"),
                             class = "btn-sm btn-outline-danger",
                             title = "Clear your transects and marks (undo with z)")

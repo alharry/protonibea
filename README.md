@@ -255,6 +255,13 @@ Scroll to zoom, drag to pan, `f` to fit. Right-click (or shift-click) removes
 the nearest mark or transect point (on Measure: the nearest measurement
 point, core or scale point); `z` undoes.
 
+For precise placement, press `l` (or the magnifier button on the toolbar) to
+turn on the magnifier on both Measure and Annotate. It is a circle that
+follows the mouse, showing the full-resolution photo and your marks enlarged,
+with the display settings applied. Clicks land on its crosshair. Shift +
+scroll wheel changes its zoom (2× to 10×, 3× to start); `l` again turns it
+off.
+
 ## Exports
 
 From the **Data & export** tab, or from R:

@@ -1,5 +1,4 @@
 "id","label","kind","unit","required","reference","description"
-"ventral_radius","Ventral radius","radius","mm",TRUE,TRUE,"Core to the ventral edge along the ageing axis, beside the sulcus."
-"dorsal_radius","Dorsal radius","radius","mm",FALSE,FALSE,"Core to the dorsal edge."
-"section_height","Section height","line","mm",FALSE,FALSE,"Dorsal to ventral edge, through the core."
+"ventral_radius","Ventral radius","radius","mm",TRUE,TRUE,"Reference axis: core to the proximal edge along the ventral side of the sulcus acusticus."
+"alternative_axis","Alternative axis","radius","mm",FALSE,FALSE,"Only where annuli can't be read along the ventral radius (e.g. old fish, or broad opaque areas): core to the otolith edge along the axis read instead."
 "otolith_weight","Otolith weight","value","g",FALSE,FALSE,"Weight of one undamaged otolith (g, 3 decimals)."

@@ -487,9 +487,17 @@ folder), `species_measurement_types(id)` and `guess_species(metadata)`.
 
 ### Starting values
 
-Barramundi and threadfin salmon are sectioned, with the sectioned starter
-set (ventral radius as reference, dorsal radius, section height, otolith
-weight) to be checked and edited by the team.
+Threadfin salmon is sectioned, with the sectioned starter set (ventral
+radius as reference, dorsal radius, section height, otolith weight) to be
+checked and edited by the team.
+
+Barramundi is sectioned (Qld protocol). Its list is the ventral radius (the
+reference: core to the proximal edge along the ventral side of the sulcus
+acusticus), an alternative axis, used only where annuli can't be read along
+the ventral radius, and otolith weight. Dorsal radius and section height
+were dropped: none of the seven barramundi ageing papers checked uses them.
+Whole-otolith length, width and thickness (Stuart & McKillup 2002; McDougall
+2004) are left out unless otoliths are measured before sectioning.
 
 Bluenose salmon is read whole on the proximal surface (protocol after
 Ballagh et al. 2012 and Pember 2006). Its list is the posterodorsal radius
@@ -504,6 +512,24 @@ to the species folder, and `caption`). Saving an edited copy to the shared
 folder copies its images too; a copy without them falls back to the
 built-in images. The Species tab embeds them as data URIs, so no file
 serving is needed.
+
+## Magnifier
+
+A magnifier for placing points precisely, on the Measure and Annotate
+viewers. It only changes the display; nothing is saved.
+
+* A circle (about 220 px, smaller in a small window) centred on the cursor,
+  which it replaces with a crosshair; clicks land at the crosshair.
+* Drawn from the full-resolution image, so it shows real detail when the
+  view is zoomed out, with the brightness, contrast, invert and greyscale
+  settings, and the marks at the same zoom.
+* 3× the current view to start; shift + scroll wheel steps through 2, 3, 4,
+  6, 8 and 10×. The wheel alone still zooms the view.
+* `l` or a toolbar button turns it on and off. The setting is shared by both
+  tabs and kept when changing image, but not when the page is reloaded.
+* Hidden while panning and when the cursor leaves the image.
+* Built in `viewer.js` alone (a second pass of the mark drawing, clipped to
+  the circle); R is not involved.
 
 ## Architecture
 

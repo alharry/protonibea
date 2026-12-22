@@ -98,3 +98,6 @@
   .pn-measure-side { height: 100%; margin-bottom: 0; }
   .pn-measure-side > .card-body { overflow-y: auto; }
 }
+
+/* Magnifier on: its crosshair replaces the pointer (except while panning). */
+.pn-viewer.pn-loupe-on:not(.pn-dragging) { cursor: none; }
